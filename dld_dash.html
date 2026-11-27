@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cloud Data Leak Detector — Dashboard</title>
+  <link rel="stylesheet" href="dld_dash.css" />
+</head>
+<body>
+
+  <!-- Top Header -->
+  <header>
+    <h1>Cloud Data Leak Detector</h1>
+    <p>Multi-Cloud Exposure &amp; PII/Secret Scanner (Python, Microsoft Presidio, Regex)</p>
+    <nav>
+      <button type="button" id="export-csv-btn">Export Audit Report (CSV)</button>
+    </nav>
+    <hr />
+  </header>
+
+  <main>
+
+    <!-- Target Selection & Scan Form -->
+    <section aria-labelledby="scan-config-heading">
+      <h2 id="scan-config-heading">Scan Configuration</h2>
+      <form id="scan-form" action="/scan" method="POST" enctype="multipart/form-data">
+        <fieldset>
+          <legend>Cloud Storage Target</legend>
+
+          <p>
+            <label for="cloud-provider">Cloud Storage Provider:</label><br />
+            <select id="cloud-provider" name="cloud_provider">
+              <option value="aws_s3">AWS S3</option>
+              <option value="gcs">Google Cloud Storage (GCS)</option>
+              <option value="azure_blob">Azure Blob Storage</option>
+              <option value="s3_compatible">S3-Compatible (MinIO / Cloudflare R2)</option>
+              <option value="local">Local / Sample Files</option>
+            </select>
+          </p>
+
+          <p>
+            <label for="bucket-path">Bucket / Container Name or Path:</label><br />
+            <input type="text" id="bucket-path" name="bucket_path" value="prod-backups-2026" placeholder="e.g., prod-backups-2026" required />
+          </p>
+
+          <p>
+            <label for="sample-files">Or Upload Local Test Files (.txt, .csv, .json, .env, .pdf, .docx):</label><br />
+            <input type="file" id="sample-files" name="sample_files" multiple />
+          </p>
+
+          <p>
+            <label for="confidence-threshold">Presidio Confidence Threshold (0.40 – 0.95):</label><br />
+            <input type="range" id="confidence-threshold" name="confidence_threshold" min="0.40" max="0.95" step="0.05" value="0.60" />
+            <output for="confidence-threshold">0.60</output>
+          </p>
+
+          <p>
+            <button type="submit">Start Security Scan</button>
+          </p>
+        </fieldset>
+      </form>
+
+      <p>
+        <label for="scan-progress">Scan Status:</label>
+        <progress id="scan-progress" value="100" max="100">100%</progress>
+        <span>Completed (6 files scanned)</span>
+      </p>
+      <hr />
+    </section>
+
+    <!-- Key Performance Indicators (KPIs) -->
+    <section aria-labelledby="kpi-heading">
+      <h2 id="kpi-heading">Scan Overview</h2>
+      <table border="1" cellpadding="8" cellspacing="0">
+        <thead>
+          <tr>
+            <th>Files Scanned</th>
+            <th>Exposed Files (Public ACL)</th>
+            <th>Total Sensitive Leaks Found</th>
+            <th>Critical Risk Files</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>6</strong></td>
+            <td><strong>3</strong></td>
+            <td><strong>12</strong></td>
+            <td><strong>2</strong></td>
+          </tr>
+        </tbody>
+      </table>
+      <hr />
+    </section>
+
+    <!-- Leak Categories & Risk Distribution -->
+    <section aria-labelledby="analytics-heading">
+      <h2 id="analytics-heading">Detection &amp; Risk Breakdown</h2>
+
+      <h3>Detected Leak Categories (Presidio NLP &amp; Custom Regex)</h3>
+      <table border="1" cellpadding="6" cellspacing="0">
+        <thead>
+          <tr>
+            <th>Leak Type</th>
+            <th>Detection Engine</th>
+            <th>Count</th>
+            <th>Distribution</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Email Addresses (EMAIL_ADDRESS)</td>
+            <td>Microsoft Presidio NLP</td>
+            <td>4</td>
+            <td><meter value="4" min="0" max="12">4 of 12</meter></td>
+          </tr>
+          <tr>
+            <td>Phone Numbers (PHONE_NUMBER)</td>
+            <td>Microsoft Presidio NLP</td>
+            <td>4</td>
+            <td><meter value="4" min="0" max="12">4 of 12</meter></td>
+          </tr>
+          <tr>
+            <td>Hardcoded Passwords (PASSWORD)</td>
+            <td>Custom Regex</td>
+            <td>3</td>
+            <td><meter value="3" min="0" max="12">3 of 12</meter></td>
+          </tr>
+          <tr>
+            <td>Cloud API Keys &amp; Tokens (API_KEY)</td>
+            <td>Custom Regex</td>
+            <td>1</td>
+            <td><meter value="1" min="0" max="12">1 of 12</meter></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Risk Level Summary</h3>
+      <ul>
+        <li><strong>Critical (Public + Sensitive Data):</strong> 2 files</li>
+        <li><strong>High (Private + Passwords/API Keys):</strong> 1 file</li>
+        <li><strong>Medium (Private + PII Only):</strong> 1 file</li>
+        <li><strong>Low (Public + No Sensitive Data):</strong> 1 file</li>
+        <li><strong>Safe (Private + Clean):</strong> 1 file</li>
+      </ul>
+      <hr />
+    </section>
+
+    <!-- Scanned Files & Detailed Findings Table -->
+    <section aria-labelledby="findings-heading">
+      <h2 id="findings-heading">Scanned Cloud Objects &amp; Findings</h2>
+
+      <!-- Filter Controls -->
+      <form id="filter-form">
+        <p>
+          <label for="search-query">Search File or Leak Type:</label>
+          <input type="search" id="search-query" name="q" placeholder="e.g., .env or PASSWORD" />
+
+          <label for="risk-filter">Filter by Risk:</label>
+          <select id="risk-filter" name="risk">
+            <option value="all">All Risk Levels</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+            <option value="safe">Safe</option>
+          </select>
+
+          <label>
+            <input type="checkbox" id="public-only" name="public_only" />
+            Show Publicly Exposed Files Only
+          </label>
+        </p>
+      </form>
+
+      <!-- Results Table -->
+      <table border="1" cellpadding="8" cellspacing="0">
+        <thead>
+          <tr>
+            <th>File Name</th>
+            <th>Cloud Source</th>
+            <th>Exposure Status</th>
+            <th>Detected Leak Types</th>
+            <th>Risk Level</th>
+            <th>Forensic Inspection</th>
+          </tr>
+        </thead>
+        <tbody>
+          <!-- Row 1 -->
+          <tr>
+            <td><strong>customers_export_2026.csv</strong><br /><small>428 KB</small></td>
+            <td>AWS S3 (prod-backups-2026)</td>
+            <td>Public (Exposed)</td>
+            <td>EMAIL_ADDRESS (2), PHONE_NUMBER (2)</td>
+            <td><strong>Critical</strong></td>
+            <td>
+              <details>
+                <summary>Inspect 4 Leaks</summary>
+                <p><strong>ACL Audit:</strong> Bucket ACL grants READ to AllUsers.</p>
+                <ul>
+                  <li>Line 14 — <code>EMAIL_ADDRESS</code> (Presidio, 98%): <code>s***@company.iq</code></li>
+                  <li>Line 14 — <code>PHONE_NUMBER</code> (Presidio, 91%): <code>+964-770-***-4412</code></li>
+                  <li>Line 29 — <code>EMAIL_ADDRESS</code> (Presidio, 96%): <code>m***@gmail.com</code></li>
+                  <li>Line 29 — <code>PHONE_NUMBER</code> (Presidio, 88%): <code>+964-780-***-9031</code></li>
+                </ul>
+              </details>
+            </td>
+          </tr>
+
+          <!-- Row 2 -->
+          <tr>
+            <td><strong>.env.production</strong><br /><small>4.2 KB</small></td>
+            <td>Google Cloud Storage (app-configs)</td>
+            <td>Public (Exposed)</td>
+            <td>PASSWORD (2), API_KEY (1)</td>
+            <td><strong>Critical</strong></td>
+            <td>
+              <details>
+                <summary>Inspect 3 Leaks</summary>
+                <p><strong>ACL Audit:</strong> IAM Policy includes <code>allUsers</code> with objectViewer role.</p>
+                <ul>
+                  <li>Line 6 — <code>PASSWORD</code> (Regex, 100%): <code>DB_PASSWORD=************</code></li>
+                  <li>Line 11 — <code>API_KEY</code> (Regex, 100%): <code>AWS_ACCESS_KEY=AKIA************</code></li>
+                  <li>Line 15 — <code>PASSWORD</code> (Regex, 95%): <code>SMTP_PASS=**********</code></li>
+                </ul>
+              </details>
+            </td>
+          </tr>
+
+          <!-- Row 3 -->
+          <tr>
+            <td><strong>backend_deploy_notes.docx</strong><br /><small>112 KB</small></td>
+            <td>Azure Blob Storage (internal-docs)</td>
+            <td>Private</td>
+            <td>PASSWORD (1), EMAIL_ADDRESS (1)</td>
+            <td><strong>High</strong></td>
+            <td>
+              <details>
+                <summary>Inspect 2 Leaks</summary>
+                <p><strong>ACL Audit:</strong> Private container (Authentication required).</p>
+                <ul>
+                  <li>Line 42 — <code>PASSWORD</code> (Regex, 97%): <code>admin_password: **********</code></li>
+                  <li>Line 45 — <code>EMAIL_ADDRESS</code> (Presidio, 92%): <code>d***@org.net</code></li>
+                </ul>
+              </details>
+            </td>
+          </tr>
+
+          <!-- Row 4 -->
+          <tr>
+            <td><strong>hr_directory_staff.pdf</strong><br /><small>1.4 MB</small></td>
+            <td>AWS S3 (hr-records-private)</td>
+            <td>Private</td>
+            <td>EMAIL_ADDRESS (1), PHONE_NUMBER (2)</td>
+            <td><strong>Medium</strong></td>
+            <td>
+              <details>
+                <summary>Inspect 3 Leaks</summary>
+                <p><strong>ACL Audit:</strong> Private bucket (Block Public Access enabled).</p>
+                <ul>
+                  <li>Line 3 — <code>EMAIL_ADDRESS</code> (Presidio, 95%): <code>a***@university.edu</code></li>
+                  <li>Line 3 — <code>PHONE_NUMBER</code> (Presidio, 84%): <code>+964-750-***-1120</code></li>
+                  <li>Line 8 — <code>PHONE_NUMBER</code> (Presidio, 65%): <code>+964-771-***-7782</code></li>
+                </ul>
+              </details>
+            </td>
+          </tr>
+
+          <!-- Row 5 -->
+          <tr>
+            <td><strong>public_banner_assets.json</strong><br /><small>18 KB</small></td>
+            <td>AWS S3 (prod-backups-2026)</td>
+            <td>Public (Exposed)</td>
+            <td>None</td>
+            <td>Low</td>
+            <td>
+              <details>
+                <summary>View Audit Note</summary>
+                <p>File is publicly readable, but no PII or credentials were detected.</p>
+              </details>
+            </td>
+          </tr>
+
+          <!-- Row 6 -->
+          <tr>
+            <td><strong>system_architecture_v2.pdf</strong><br /><small>890 KB</small></td>
+            <td>S3-Compatible (MinIO / R2)</td>
+            <td>Private</td>
+            <td>None</td>
+            <td>Safe</td>
+            <td>
+              <details>
+                <summary>View Audit Note</summary>
+                <p>File is private and clean.</p>
+              </details>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+  </main>
+
+  <footer>
+    <hr />
+    <p><small>Cloud Data Leak Detector — Course Project | Powered by Python, Microsoft Presidio &amp; Regex</small></p>
+    <script src="dld_dash.js"></script>
+  </footer>
+
+</body>
+</html>
