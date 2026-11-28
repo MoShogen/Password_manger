@@ -4,21 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Vaultly – Password Manager</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <section id="login">
-  <div class="lcard">
+  <form class="lcard" id="authForm">
     <div class="logo"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Vaultly</div>
-    <div class="muted">Scan the QR code with your phone to sign in</div>
-    <div id="qr"></div>
-    <div class="emailbox"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span id="lemail"></span></div>
-    <button class="btn pri" id="scan" style="width:100%;justify-content:center"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M4 12h16"/></svg>Simulate phone scan</button>
-    <button class="btn" id="newqr" style="width:100%;justify-content:center;margin-top:10px">Refresh code</button>
-    <p class="muted" style="font-size:12px;margin:16px 0 0">Demo: no phone app is connected, so the button above stands in for the scan.</p>
-  </div>
+    <h2 id="authTitle">Create your vault</h2>
+    <p class="muted" id="authHint">Choose a strong master password. It is never stored.</p>
+    <label for="masterPassword">Master password</label>
+    <input id="masterPassword" type="password" autocomplete="current-password" minlength="12" required placeholder="At least 12 characters">
+    <div id="confirmWrap">
+      <label for="confirmPassword">Confirm master password</label>
+      <input id="confirmPassword" type="password" autocomplete="new-password" placeholder="Enter it again">
+    </div>
+    <div id="migrationWrap" class="migration">
+      <label class="migrationChoice"><input id="migrateLegacy" type="checkbox"> Import my previous Vaultly demo items</label>
+      <p class="muted small">The old version stored data without encryption. Importing encrypts the items into the new vault and removes the old plaintext copy after successful creation.</p>
+    </div>
+    <input id="authMode" type="hidden" value="setup">
+    <p id="authError" class="auth-error hide" role="alert"></p>
+    <button class="btn pri" id="authSubmit" type="submit" style="width:100%;justify-content:center;margin-top:18px">Create encrypted vault</button>
+    <p class="muted small">Your vault is encrypted on this device. If you forget the master password, there is no password reset.</p>
+  </form>
 </section>
 
 <section id="app" class="hide">
