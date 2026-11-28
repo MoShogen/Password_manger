@@ -1,4 +1,3 @@
-let EMAIL="";
 const I={
  all:'<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>',
  web:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>',
@@ -15,16 +14,6 @@ const TYPES={web:{n:"Websites",s:"Website"},app:{n:"Apps",s:"App"},card:{n:"Cred
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-/* hide the 5 middle characters of the name part of an email */
-function maskEmail(e){
-  const [u,d]=String(e).split("@");
-  if(!d) return e;
-  if(u.length<=5) return u[0]+"*".repeat(Math.max(u.length-1,1))+"@"+d;
-  const s=Math.floor((u.length-5)/2);
-  return u.slice(0,s)+"*****"+u.slice(s+5)+"@"+d;
-}
-const looksEmail=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
-const show=v=>looksEmail(v)?maskEmail(v):v;
 
 let S={items:[],tab:"all",view:"vault",q:""};
 let vaultKey=null;
@@ -34,7 +23,12 @@ const LEGACY_STORAGE_KEY="vaultly";
 const PBKDF2_ITERATIONS=600000;
 const LOCK_AFTER_MS=5*60*1000;
 let lockTimer=null;
-const bytesToBase64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+const bytesToBase64=b=>{
+  const bytes=new Uint8Array(b);
+  let binary="";
+  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+  return btoa(binary);
+};
 const base64ToBytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function deriveVaultKey(password,salt){
   const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);
@@ -52,7 +46,8 @@ async function persistVault(){
   const payload=JSON.parse(await encryptVault(S.items,vaultKey));
   localStorage.setItem(VAULT_STORAGE_KEY,JSON.stringify({version:1,kdf:"PBKDF2-SHA-256",iterations:PBKDF2_ITERATIONS,salt:bytesToBase64(vaultSalt),payload}));
 }
-const save=()=>persistVault().catch(e=>{console.error(e);toast("Could not save encrypted vault")});
+let saveQueue=Promise.resolve();
+const save=()=>{saveQueue=saveQueue.then(persistVault).catch(e=>{console.error(e);toast("Could not save encrypted vault")});};
 const toast=m=>{const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),1600)};
 const copy=async v=>{try{await navigator.clipboard.writeText(v);toast("Copied")}catch(e){toast("Copy not available")}};
 
