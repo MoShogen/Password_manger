@@ -336,3 +336,12 @@ h1 { margin: 0; color: #f0f6f1; font-size: clamp(25px, 2.4vw, 32px); line-height
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+
+/* Desktop header alignment */
+@media (min-width: 901px) {
+  .top { grid-template-columns: minmax(120px, 1fr) minmax(220px, 560px) minmax(120px, 1fr); }
+  .top > div:first-child { order: 1; justify-self: start; }
+  .top > .search { order: 2; justify-self: center; }
+  .top > .avatar { order: 3; justify-self: end; }
+}
