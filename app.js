@@ -48,7 +48,7 @@ async function persistVault(){
   localStorage.setItem(VAULT_STORAGE_KEY,JSON.stringify({version:1,kdf:"PBKDF2-SHA-256",iterations:PBKDF2_ITERATIONS,salt:bytesToBase64(vaultSalt),payload}));
 }
 let saveQueue=Promise.resolve();
-const save=()=>{saveQueue=saveQueue.then(persistVault).catch(e=>{console.error(e);toast("Could not save encrypted vault")});};
+const save=()=>{saveQueue=saveQueue.then(persistVault);return saveQueue.catch(e=>{console.error(e);toast("Could not save encrypted vault");throw e;});};
 const toast=m=>{const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),1600)};
 const copy=async v=>{try{await navigator.clipboard.writeText(v);toast("Copied")}catch(e){toast("Copy not available")}};
 
@@ -195,7 +195,7 @@ function bindVault(){
   $("#create").onclick=()=>openCreate(S.tab==="all"?"web":S.tab);
   document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;render()});
   document.querySelectorAll("[data-v]").forEach(b=>{if(b.closest(".acts"))b.onclick=()=>openView(+b.dataset.v)});
-  document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{if(confirm("Delete this item?")){S.items=S.items.filter(i=>i.id!==+b.dataset.d);save();render()}});
+  document.querySelectorAll("[data-d]").forEach(b=>b.onclick=async()=>{if(confirm("Delete this item?")){const previous=S.items;S.items=S.items.filter(i=>i.id!==+b.dataset.d);try{await save();render();toast("Item deleted")}catch(e){S.items=previous;render()}}});
 }
 function render(){
   document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("on",b.dataset.v===S.view));
@@ -244,7 +244,7 @@ function saveItem(t){
   }else Object.assign(base,{user:v("f_user"),pass:v("f_pass")});
   push(base);
 }
-function push(it){S.items.unshift(it);save();closeM();S.view="vault";render();toast("Saved")}
+async function push(it){S.items.unshift(it);try{await save();closeM();S.view="vault";render();toast("Saved securely")}catch(e){S.items.shift();render()}}
 function openView(id){
   const it=S.items.find(i=>i.id===id);if(!it)return;
   const fld=(l,v,secret)=>v?`<label>${l}</label><div class="field"><input readonly value="${esc(secret?"":v)}" ${secret?`data-s="${esc(v)}" placeholder="••••••••••"`:""}><button class="ic" data-c="${esc(v)}" aria-label="Copy">${I.copy}</button>${secret?`<button class="ic" data-r aria-label="Reveal">${I.eye}</button>`:""}</div>`:"";
