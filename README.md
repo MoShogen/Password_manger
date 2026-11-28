@@ -1,59 +1,114 @@
-# Vaultly — Local-first encrypted password manager
+# Vaultly
 
-Vaultly is a browser-based password manager prototype. This branch replaces the simulated QR sign-in with a local master-password vault and encrypts vault records before writing them to browser storage.
+Vaultly is evolving from a local encrypted password-vault prototype into a multi-user, cross-device password manager. The current branch contains the existing browser vault, a new FastAPI service foundation, database models, account lifecycle endpoints, encrypted snapshot storage, design/security documentation, and container deployment scaffolding.
 
-## Current security design
+> **Security status:** This repository is an active development project, not an audited password manager. Do not store production credentials or payment data in it. The cloud API currently stores opaque encrypted payloads, but the production client-side Argon2id/DEK/Recovery-Key protocol and complete browser integration are not yet implemented.
 
-- **Encryption at rest:** AES-256-GCM through the browser Web Crypto API.
-- **Key derivation:** PBKDF2-HMAC-SHA-256 with a per-vault random 16-byte salt and 600,000 iterations.
-- **Authenticated encryption:** a fresh random 96-bit IV is generated for each vault save.
-- **Master password:** never written to localStorage. The derived non-extractable key is kept in memory only while the vault is unlocked.
-- **Auto-lock:** the vault locks after five minutes without pointer, keyboard, or touch activity.
-- **Password generation:** uses \`crypto.getRandomValues\` with rejection sampling to avoid modulo bias.
+## Product decisions
 
-## Important limitations
+- Public multi-user registration.
+- Separate Account Password and Master Password.
+- Account Password authenticates the service account.
+- Master Password unlocks the encrypted vault locally.
+- Recovery Key is intended to recover the vault encryption key; it is not an email-based reset.
+- Server stores encrypted vault snapshots, never plaintext records.
+- First synchronization version uses revision-based conflict detection.
 
-This is a **local browser vault prototype**, not a complete audited password manager.
+## Current implementation
 
-- There is no account recovery. If the master password is lost, encrypted vault contents cannot be recovered.
-- Browser extensions, malicious scripts running on the same origin, compromised devices, and browser profile access remain relevant threats.
-- The vault is stored per browser profile and website origin. It does not synchronize across devices.
-- The five-minute inactivity lock is a usability safeguard, not protection against a compromised browser session.
-- Do not store real payment-card or other highly sensitive information until the application has undergone a security review and testing.
-- PBKDF2 is used because it is available in Web Crypto across modern browsers; a future version can evaluate a memory-hard KDF such as Argon2id.
+### Existing browser client
+- AES-256-GCM encryption using Web Crypto.
+- PBKDF2-HMAC-SHA-256 with per-vault random salt.
+- Five-minute inactivity lock.
+- Random password generator using Web Crypto.
+- Legacy plaintext import flow.
+- Refined responsive dark interface and design tokens.
+- Save feedback now follows successful local encrypted persistence.
 
-## Existing demo data
+The current browser prototype is still local-only and derives its encryption key directly from the Master Password. It does not yet use the planned DEK/KEK hierarchy or Recovery Key.
 
-The previous version stored a JSON vault in \`localStorage\` under the key \`vaultly\` without encryption. On first setup, you can explicitly select **Import my previous Vaultly demo items**. The migration encrypts the imported items and removes the legacy plaintext key only after the encrypted vault has been saved successfully. If you do not select import, the legacy key remains in the browser and should be removed manually after you have confirmed you no longer need it.
+### Backend foundation
+- FastAPI application.
+- SQLAlchemy models for users, sessions, one-time auth tokens and encrypted vault snapshots.
+- Argon2id account-password hashing.
+- Email verification and account-password reset endpoints (SMTP required).
+- Opaque server-side session tokens with HttpOnly cookies.
+- CSRF token validation for state-changing endpoints.
+- User-scoped vault reads/writes and optimistic revision checks.
+- PostgreSQL container and API Dockerfile.
 
-## Run locally
+The API is a foundation, not a completed public service. Production rate limiting, Alembic migrations, robust email delivery, account deletion, device/session management and full integration tests remain launch requirements.
 
-Use a local HTTP server rather than opening the HTML file directly:
+## Repository structure
 
-\`\`\`bash
+- `index.html`, `style.css`, `app.js` — existing browser prototype.
+- `backend/app/` — FastAPI service, models, schemas and security helpers.
+- `backend/tests/` — backend security tests.
+- `deployment/` — API Dockerfile and PostgreSQL Compose configuration.
+- `docs/` — architecture, threat model, cryptographic design, database/API notes and launch checklist.
+- `.env.example` — local configuration template.
+
+## Run the existing browser prototype
+
+Use a local HTTP server:
+
+```bash
 python -m http.server 8000
-\`\`\`
+```
 
-Then open http://localhost:8000. Web Crypto requires a secure context; localhost is treated as secure by modern browsers.
+Open http://localhost:8000.
 
-## Project files
+## Run the backend locally
 
-- \`index.html\` — application structure and master-password screen.
-- \`style.css\` — interface styling.
-- \`app.js\` — vault state, encryption, password generator, and UI behavior.
+From the repository root:
 
-## Next engineering steps
+```bash
+python -m venv .venv
+# Windows:
+.venv\\Scripts\\activate
+# macOS/Linux:
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+cd backend
+uvicorn app.main:app --reload
+```
 
-1. Add automated tests for encryption/decryption, wrong passwords, corrupted ciphertext, and migration.
-2. Review all DOM rendering paths for injection risks and add a Content Security Policy.
-3. Add encrypted export/import with explicit user confirmation.
-4. Add a documented threat model and conduct an independent security review.
-5. Consider a carefully designed sync backend only after the local cryptographic design is tested.
+The development API uses SQLite by default and creates its tables at startup. Health endpoint: http://localhost:8000/api/v1/health. Interactive API docs are available at http://localhost:8000/api/docs in development.
 
-## References
+For local registration, verification email contents are printed by the development server when SMTP is not configured. Do not use this behavior in production.
 
-- [MDN: Web Crypto API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API)
-- [MDN: SubtleCrypto.deriveKey](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/deriveKey)
-- [MDN: SubtleCrypto.encrypt](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt)
-- [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
-- [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html)
+## Run with Docker Compose
+
+Copy `.env.example` to `.env`, replace the local database password, then run from the repository root:
+
+```bash
+docker compose --env-file .env -f deployment/docker-compose.yml up --build
+```
+
+The Compose file provides PostgreSQL and the API container. A public deployment still requires an HTTPS reverse proxy, real SMTP configuration, production secrets, a domain, migrations, monitoring, backups and edge rate limiting.
+
+## Security architecture
+
+Read:
+- [Architecture](docs/architecture.md)
+- [Threat model](docs/threat-model.md)
+- [Cryptographic design and implementation status](docs/cryptographic-design.md)
+- [Database design](docs/database-design.md)
+- [API outline](docs/api.md)
+- [Public launch checklist](docs/launch-checklist.md)
+
+The target cryptographic hierarchy is a random 256-bit DEK wrapped by a Master-Password-derived KEK (Argon2id), plus a separately wrapped DEK protected by a high-entropy Recovery Key. AES-GCM nonce uniqueness, authenticated metadata, versioned envelopes and migration test vectors are mandatory. This target protocol is documented but is not yet implemented in the browser client.
+
+## Roadmap before public launch
+
+1. Complete and independently review browser cryptography: Argon2id, DEK wrapping, recovery, versioned envelope and legacy migration.
+2. Integrate account registration/login/verification/recovery UI with the API.
+3. Integrate encrypted vault upload/download and conflict resolution.
+4. Add Alembic migrations, rate limiting, email delivery hardening and account/session management.
+5. Add API integration tests and browser end-to-end tests.
+6. Add CSP, HTTPS deployment, backups/restore drills, monitoring and security review.
+7. Complete accessibility, mobile, privacy and operational documentation.
+
+## License
+
+No license has been added yet. Do not assume the project is open for reuse until a license is selected.
