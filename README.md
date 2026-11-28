@@ -1,46 +1,59 @@
-# Password manger very great password Generator and savior 
+# Vaultly — Local-first encrypted password manager
 
-3.3 Key techniques
-Email masking: with a 12-character name, s = floor((12 - 5) / 2) = 3, so characters 3 to 7 become *****. The result is mo7*****a7em@gmail.com.
-Secure randomness: Math.random() is not safe for passwords, so the generator uses crypto.getRandomValues. Look-alike characters (0 O 1 l I) are removed from the character sets to avoid typing mistakes.
-XSS protection: every user value goes through esc() before being inserted with innerHTML.
-Re-render pattern: the state object S holds the items, the active tab, the view and the search text. render() rebuilds the main area and re-attaches the click handlers.
-3.4 References
-Web Crypto getRandomValues: https://developer.mozilla.org/en-US/docs/Web/API/Crypto/getRandomValues
-localStorage: https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage
-Clipboard API: https://developer.mozilla.org/en-US/docs/Web/API/Clipboard_API
-FileReader: https://developer.mozilla.org/en-US/docs/Web/API/FileReader
-CSS Grid: https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout
-QR library (qrcodejs): https://github.com/davidshimjs/qrcodejs and https://cdnjs.com/libraries/qrcodejs
-Icon style inspiration: https://lucide.dev
-Password storage guidance: https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
-Password policy (NIST SP 800-63B): https://pages.nist.gov/800-63-3/sp800-63b.html
-4. Saving, testing and publishing
-4.1 Save the file
-Create a folder, for example vaultly/.
-Paste the code into index.html and save it as UTF-8.
-Double-click it to open it in a browser. You need internet access, because the QR library loads from cdnjs.
-4.2 Test locally (recommended)
-VS Code: install the "Live Server" extension, then right-click index.html and choose "Open with Live Server".
-Python: run python -m http.server 8000 inside the folder, then open http://localhost:8000.
-Check that the QR appears, the email is masked, the generator works, and items persist after a refresh.
-4.3 Publish online (free static hosting)
-Option	Steps
-GitHub Pages	Create a repo, upload index.html, then go to Settings → Pages → Deploy from branch main
-Netlify Drop	Drag the folder to https://app.netlify.com/drop
-Cloudflare Pages / Vercel	Connect the repo; no build command is needed
-Claude artifact link	The published artifact already has a shareable link
+Vaultly is a browser-based password manager prototype. This branch replaces the simulated QR sign-in with a local master-password vault and encrypts vault records before writing them to browser storage.
 
-Always use HTTPS. The Clipboard API and Web Crypto need a secure context, and hosts above provide it automatically.
+## Current security design
 
-4.4 Where your data is saved
-Data lives in localStorage, which is per browser, per device and per domain. The same site on another device, or on localhost versus the published domain, shows different data.
-Clearing site data deletes everything.
-It is not encrypted, so keep it to demo data.
-4.5 Next steps to make it real
-Encryption: derive a key from a master password with PBKDF2 or Argon2, and encrypt items with AES-GCM using the Web Crypto API before saving.
-Backend: Node.js with Express and PostgreSQL or SQLite, to sync across devices.
-Real QR login: the server creates a one-time session token and shows it as a QR. A signed-in phone app scans it and approves the session. The website then receives the approval by WebSocket or polling.
-Export and import: an encrypted JSON backup file.
+- **Encryption at rest:** AES-256-GCM through the browser Web Crypto API.
+- **Key derivation:** PBKDF2-HMAC-SHA-256 with a per-vault random 16-byte salt and 600,000 iterations.
+- **Authenticated encryption:** a fresh random 96-bit IV is generated for each vault save.
+- **Master password:** never written to localStorage. The derived non-extractable key is kept in memory only while the vault is unlocked.
+- **Auto-lock:** the vault locks after five minutes without pointer, keyboard, or touch activity.
+- **Password generation:** uses \`crypto.getRandomValues\` with rejection sampling to avoid modulo bias.
 
-I can also turn this whole answer into an editable doc (downloadable as Word or PDF) for your documentation. Would you like that?
+## Important limitations
+
+This is a **local browser vault prototype**, not a complete audited password manager.
+
+- There is no account recovery. If the master password is lost, encrypted vault contents cannot be recovered.
+- Browser extensions, malicious scripts running on the same origin, compromised devices, and browser profile access remain relevant threats.
+- The vault is stored per browser profile and website origin. It does not synchronize across devices.
+- The five-minute inactivity lock is a usability safeguard, not protection against a compromised browser session.
+- Do not store real payment-card or other highly sensitive information until the application has undergone a security review and testing.
+- PBKDF2 is used because it is available in Web Crypto across modern browsers; a future version can evaluate a memory-hard KDF such as Argon2id.
+
+## Existing demo data
+
+The previous version stored a JSON vault in \`localStorage\` under the key \`vaultly\` without encryption. On first setup, you can explicitly select **Import my previous Vaultly demo items**. The migration encrypts the imported items and removes the legacy plaintext key only after the encrypted vault has been saved successfully. If you do not select import, the legacy key remains in the browser and should be removed manually after you have confirmed you no longer need it.
+
+## Run locally
+
+Use a local HTTP server rather than opening the HTML file directly:
+
+\`\`\`bash
+python -m http.server 8000
+\`\`\`
+
+Then open http://localhost:8000. Web Crypto requires a secure context; localhost is treated as secure by modern browsers.
+
+## Project files
+
+- \`index.html\` — application structure and master-password screen.
+- \`style.css\` — interface styling.
+- \`app.js\` — vault state, encryption, password generator, and UI behavior.
+
+## Next engineering steps
+
+1. Add automated tests for encryption/decryption, wrong passwords, corrupted ciphertext, and migration.
+2. Review all DOM rendering paths for injection risks and add a Content Security Policy.
+3. Add encrypted export/import with explicit user confirmation.
+4. Add a documented threat model and conduct an independent security review.
+5. Consider a carefully designed sync backend only after the local cryptographic design is tested.
+
+## References
+
+- [MDN: Web Crypto API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Crypto_API)
+- [MDN: SubtleCrypto.deriveKey](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/deriveKey)
+- [MDN: SubtleCrypto.encrypt](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt)
+- [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+- [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html)
