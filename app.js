@@ -1,4 +1,4 @@
-const EMAIL="mo7amedra7em@gmail.com";
+let EMAIL="";
 const I={
  all:'<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>',
  web:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>',
@@ -27,27 +27,108 @@ const looksEmail=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
 const show=v=>looksEmail(v)?maskEmail(v):v;
 
 let S={items:[],tab:"all",view:"vault",q:""};
-try{const r=localStorage.getItem("vaultly");if(r)S.items=JSON.parse(r)}catch(e){}
-if(!S.items.length)S.items=[{id:1,type:"web",title:"github.com",user:EMAIL,pass:"Demo-Pass-9x!kQ2",used:"22 hours ago"}];
-const save=()=>{try{localStorage.setItem("vaultly",JSON.stringify(S.items))}catch(e){}};
+let vaultKey=null;
+const VAULT_STORAGE_KEY="vaultly.encrypted.v1";
+const LEGACY_STORAGE_KEY="vaultly";
+const PBKDF2_ITERATIONS=600000;
+const LOCK_AFTER_MS=5*60*1000;
+let lockTimer=null;
+const bytesToBase64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+const base64ToBytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function deriveVaultKey(password,salt){
+  const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:PBKDF2_ITERATIONS},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function encryptVault(items,key){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const plain=new TextEncoder().encode(JSON.stringify(items));
+  const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,plain);
+  return JSON.stringify({version:1,kdf:"PBKDF2-SHA-256",iterations:PBKDF2_ITERATIONS,cipher:"AES-256-GCM",iv:bytesToBase64(iv),data:bytesToBase64(cipher)});
+}
+async function persistVault(){
+  if(!vaultKey)throw new Error("Vault is locked");
+  const blob=await encryptVault(S.items,vaultKey);
+  localStorage.setItem(VAULT_STORAGE_KEY,blob);
+}
+const save=()=>persistVault().catch(e=>{console.error(e);toast("Could not save encrypted vault")});
 const toast=m=>{const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),1600)};
 const copy=async v=>{try{await navigator.clipboard.writeText(v);toast("Copied")}catch(e){toast("Copy not available")}};
 
-/* login */
-$("#lemail").textContent=maskEmail(EMAIL);
-$("#aemail").textContent=maskEmail(EMAIL);
-function makeQR(){
-  const box=$("#qr");box.innerHTML="";
-  const tok="vaultly-login:"+crypto.getRandomValues(new Uint32Array(4)).join("-");
-  try{new QRCode(box,{text:tok,width:160,height:160,colorDark:"#000000",colorLight:"#ffffff"})}catch(e){box.textContent="QR unavailable"}
+/* Master-password unlock and encrypted local vault */
+function showAuthError(message){$("#authError").textContent=message;$("#authError").classList.remove("hide")}
+function clearAuthError(){$("#authError").textContent="";$("#authError").classList.add("hide")}
+function setAuthMode(mode){
+  const setup=mode==="setup";
+  $("#authTitle").textContent=setup?"Create your vault":"Unlock Vaultly";
+  $("#authHint").textContent=setup?"Choose a strong master password. It is never stored.":"Enter your master password to decrypt this browser's vault.";
+  $("#confirmWrap").classList.toggle("hide",!setup);
+  $("#migrationWrap").classList.toggle("hide",!setup||!localStorage.getItem(LEGACY_STORAGE_KEY));
+  $("#authSubmit").textContent=setup?"Create encrypted vault":"Unlock vault";
+  $("#authMode").value=mode;
 }
-makeQR();
-$("#newqr").onclick=makeQR;
-$("#scan").onclick=()=>{$("#login").classList.add("hide");$("#app").classList.remove("hide");render()};
-$("#logout").onclick=()=>{$("#app").classList.add("hide");$("#login").classList.remove("hide");makeQR()};
+async function bootstrapAuth(){
+  const record=localStorage.getItem(VAULT_STORAGE_KEY);
+  setAuthMode(record?"unlock":"setup");
+  $("#authForm").onsubmit=async e=>{
+    e.preventDefault();clearAuthError();
+    const password=$("#masterPassword").value;
+    try{
+      if($("#authMode").value==="setup"){
+        if(password.length<12)throw new Error("Use at least 12 characters for the master password.");
+        if(password!==$("#confirmPassword").value)throw new Error("The passwords do not match.");
+        const legacy=localStorage.getItem(LEGACY_STORAGE_KEY);
+        let initialItems=[];
+        if(legacy&&$("#migrateLegacy").checked){
+          const parsed=JSON.parse(legacy);
+          if(!Array.isArray(parsed))throw new Error("The old vault data could not be read. It has not been changed.");
+          initialItems=parsed;
+        }
+        const salt=crypto.getRandomValues(new Uint8Array(16));
+        vaultKey=await deriveVaultKey(password,salt);
+        const encrypted=await encryptVault(initialItems,vaultKey);
+        localStorage.setItem(VAULT_STORAGE_KEY,JSON.stringify({version:1,kdf:"PBKDF2-SHA-256",iterations:PBKDF2_ITERATIONS,salt:bytesToBase64(salt),payload:JSON.parse(encrypted)}));
+        if(legacy&&$("#migrateLegacy").checked)localStorage.removeItem(LEGACY_STORAGE_KEY);
+        S.items=initialItems;
+      }else{
+        const stored=JSON.parse(localStorage.getItem(VAULT_STORAGE_KEY)||"null");
+        if(!stored||stored.version!==1||!stored.salt||!stored.payload)throw new Error("Vault data is missing or has an unsupported format.");
+        if(stored.payload.cipher!=="AES-256-GCM"||stored.payload.kdf!=="PBKDF2-SHA-256")throw new Error("Unsupported encryption settings.");
+        vaultKey=await deriveVaultKey(password,base64ToBytes(stored.salt));
+        const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:base64ToBytes(stored.payload.iv)},vaultKey,base64ToBytes(stored.payload.data));
+        const parsed=JSON.parse(new TextDecoder().decode(plain));
+        if(!Array.isArray(parsed))throw new Error("Decrypted vault has an invalid format.");
+        S.items=parsed;
+      }
+      $("#masterPassword").value="";$("#confirmPassword").value="";
+      $("#login").classList.add("hide");$("#app").classList.remove("hide");
+      $("#aemail").textContent="Encrypted local vault";
+      render();resetLockTimer();
+      if(localStorage.getItem(LEGACY_STORAGE_KEY))toast("Old unencrypted data remains in this browser");
+    }catch(err){
+      vaultKey=null;
+      showAuthError(err instanceof DOMException&&err.name==="OperationError"?"Incorrect master password or damaged vault.":(err.message||"Unable to open vault."));
+    }
+  };
+}
+function lockVault(){
+  if(!vaultKey)return;
+  vaultKey=null;S.items=[];clearTimeout(lockTimer);
+  $("#app").classList.add("hide");$("#login").classList.remove("hide");
+  $("#masterPassword").value="";$("#confirmPassword").value="";
+  setAuthMode("unlock");$("#authHint").textContent="Vault locked. Enter your master password to decrypt it.";
+}
+function resetLockTimer(){
+  clearTimeout(lockTimer);
+  if(vaultKey)lockTimer=setTimeout(lockVault,LOCK_AFTER_MS);
+}
+["pointerdown","keydown","touchstart"].forEach(eventName=>document.addEventListener(eventName,()=>{
+  if(vaultKey)resetLockTimer();
+},{passive:true}));
+$("#logout").onclick=lockVault;
 $("#q").oninput=e=>{S.q=e.target.value.toLowerCase();S.view="vault";render()};
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key==="f"&&!$("#app").classList.contains("hide")){e.preventDefault();$("#q").focus()}});
 document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>{S.view=b.dataset.v;render()});
+bootstrapAuth();
 
 /* generator */
 let G={len:16,up:true,lo:true,num:true,sym:true,pw:""};
@@ -58,8 +139,14 @@ function gen(){
   if(G.num)set+="23456789";
   if(G.sym)set+="!@#$%^&*()-_=+?";
   if(!set){set="abcdefghijkmnopqrstuvwxyz";G.lo=true}
-  const a=crypto.getRandomValues(new Uint32Array(G.len));
-  G.pw=[...a].map(n=>set[n%set.length]).join("");
+  const randomIndex=max=>{
+    const range=0x100000000;
+    const limit=Math.floor(range/max)*max;
+    let value;
+    do{value=crypto.getRandomValues(new Uint32Array(1))[0]}while(value>=limit);
+    return value%max;
+  };
+  G.pw=Array.from({length:G.len},()=>set[randomIndex(set.length)]).join("");
   return G.pw;
 }
 function strength(p){
