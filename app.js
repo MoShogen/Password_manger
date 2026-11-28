@@ -28,6 +28,7 @@ const show=v=>looksEmail(v)?maskEmail(v):v;
 
 let S={items:[],tab:"all",view:"vault",q:""};
 let vaultKey=null;
+let vaultSalt=null;
 const VAULT_STORAGE_KEY="vaultly.encrypted.v1";
 const LEGACY_STORAGE_KEY="vaultly";
 const PBKDF2_ITERATIONS=600000;
@@ -47,8 +48,9 @@ async function encryptVault(items,key){
 }
 async function persistVault(){
   if(!vaultKey)throw new Error("Vault is locked");
-  const blob=await encryptVault(S.items,vaultKey);
-  localStorage.setItem(VAULT_STORAGE_KEY,blob);
+  if(!vaultSalt)throw new Error("Vault salt is unavailable");
+  const payload=JSON.parse(await encryptVault(S.items,vaultKey));
+  localStorage.setItem(VAULT_STORAGE_KEY,JSON.stringify({version:1,kdf:"PBKDF2-SHA-256",iterations:PBKDF2_ITERATIONS,salt:bytesToBase64(vaultSalt),payload}));
 }
 const save=()=>persistVault().catch(e=>{console.error(e);toast("Could not save encrypted vault")});
 const toast=m=>{const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),1600)};
@@ -84,6 +86,7 @@ async function bootstrapAuth(){
           initialItems=parsed;
         }
         const salt=crypto.getRandomValues(new Uint8Array(16));
+        vaultSalt=salt;
         vaultKey=await deriveVaultKey(password,salt);
         const encrypted=await encryptVault(initialItems,vaultKey);
         localStorage.setItem(VAULT_STORAGE_KEY,JSON.stringify({version:1,kdf:"PBKDF2-SHA-256",iterations:PBKDF2_ITERATIONS,salt:bytesToBase64(salt),payload:JSON.parse(encrypted)}));
@@ -93,7 +96,8 @@ async function bootstrapAuth(){
         const stored=JSON.parse(localStorage.getItem(VAULT_STORAGE_KEY)||"null");
         if(!stored||stored.version!==1||!stored.salt||!stored.payload)throw new Error("Vault data is missing or has an unsupported format.");
         if(stored.payload.cipher!=="AES-256-GCM"||stored.payload.kdf!=="PBKDF2-SHA-256")throw new Error("Unsupported encryption settings.");
-        vaultKey=await deriveVaultKey(password,base64ToBytes(stored.salt));
+        vaultSalt=base64ToBytes(stored.salt);
+        vaultKey=await deriveVaultKey(password,vaultSalt);
         const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:base64ToBytes(stored.payload.iv)},vaultKey,base64ToBytes(stored.payload.data));
         const parsed=JSON.parse(new TextDecoder().decode(plain));
         if(!Array.isArray(parsed))throw new Error("Decrypted vault has an invalid format.");
@@ -105,14 +109,14 @@ async function bootstrapAuth(){
       render();resetLockTimer();
       if(localStorage.getItem(LEGACY_STORAGE_KEY))toast("Old unencrypted data remains in this browser");
     }catch(err){
-      vaultKey=null;
+      vaultKey=null;vaultSalt=null;
       showAuthError(err instanceof DOMException&&err.name==="OperationError"?"Incorrect master password or damaged vault.":(err.message||"Unable to open vault."));
     }
   };
 }
 function lockVault(){
   if(!vaultKey)return;
-  vaultKey=null;S.items=[];clearTimeout(lockTimer);
+  vaultKey=null;vaultSalt=null;S.items=[];clearTimeout(lockTimer);
   $("#app").classList.add("hide");$("#login").classList.remove("hide");
   $("#masterPassword").value="";$("#confirmPassword").value="";
   setAuthMode("unlock");$("#authHint").textContent="Vault locked. Enter your master password to decrypt it.";
