@@ -25,7 +25,17 @@ async def request_size_limit(request: Request, call_next):
     length = request.headers.get("content-length")
     if length and length.isdigit() and int(length) > settings.max_vault_bytes + 100_000:
         return Response("Request too large", status_code=413)
-    return await call_next(request)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if request.url.path.startswith("/api/v1/auth") or request.url.path.startswith("/api/v1/vault"):
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+    if settings.is_production:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 def send_action_email(to_email: str, subject: str, body: str):
     if not settings.smtp_host or not settings.smtp_from:
