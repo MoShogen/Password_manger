@@ -1,4 +1,3 @@
-const EMAIL="mo7amedra7em@gmail.com";
 const I={
  all:'<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>',
  web:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>',
@@ -27,28 +26,123 @@ const looksEmail=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
 const show=v=>looksEmail(v)?maskEmail(v):v;
 
 let S={items:[],tab:"all",view:"vault",q:""};
-try{const r=localStorage.getItem("vaultly");if(r)S.items=JSON.parse(r)}catch(e){}
-if(!S.items.length)S.items=[{id:1,type:"web",title:"github.com",user:EMAIL,pass:"Demo-Pass-9x!kQ2",used:"22 hours ago"}];
-const save=()=>{try{localStorage.setItem("vaultly",JSON.stringify(S.items))}catch(e){}};
-const toast=m=>{const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),1600)};
+let S={items:[],tab:"all",view:"vault",q:""};
+let USER=null, KEY=null;               // current user and encryption key (memory only)
+
+/* ---------- encryption (AES-GCM, key from the login password) ---------- */
+const enc=new TextEncoder(), dec=new TextDecoder();
+function b64(buf){let s="";const a=new Uint8Array(buf);for(let i=0;i<a.length;i+=8192)s+=String.fromCharCode.apply(null,a.subarray(i,i+8192));return btoa(s)}
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function deriveKey(password,salt){
+  const base=await crypto.subtle.importKey("raw",enc.encode(password),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt:enc.encode(salt),iterations:310000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function save(){                 // same name as before, so old calls still work
+  if(!KEY||!USER)return;
+  try{
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},KEY,enc.encode(JSON.stringify(S.items)));
+    localStorage.setItem("vaultly:"+USER.id,JSON.stringify({iv:b64(iv),ct:b64(ct)}));
+  }catch(e){toast("Could not save")}
+}
+async function loadVault(){
+  S.items=[];
+  try{
+    const raw=localStorage.getItem("vaultly:"+USER.id);
+    if(raw){
+      const o=JSON.parse(raw);
+      const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(o.iv)},KEY,unb64(o.ct));
+      S.items=JSON.parse(dec.decode(pt));
+    }
+    return true;
+  }catch(e){return false}              // wrong key or damaged data
+}
 const copy=async v=>{try{await navigator.clipboard.writeText(v);toast("Copied")}catch(e){toast("Copy not available")}};
 
-/* login */
-$("#lemail").textContent=maskEmail(EMAIL);
-$("#aemail").textContent=maskEmail(EMAIL);
-function makeQR(){
-  const box=$("#qr");box.innerHTML="";
-  const tok="vaultly-login:"+crypto.getRandomValues(new Uint32Array(4)).join("-");
-  try{new QRCode(box,{text:tok,width:160,height:160,colorDark:"#000000",colorLight:"#ffffff"})}catch(e){box.textContent="QR unavailable"}
-}
-makeQR();
-$("#newqr").onclick=makeQR;
-$("#scan").onclick=()=>{$("#login").classList.add("hide");$("#app").classList.remove("hide");render()};
-$("#logout").onclick=()=>{$("#app").classList.add("hide");$("#login").classList.remove("hide");makeQR()};
-$("#q").oninput=e=>{S.q=e.target.value.toLowerCase();S.view="vault";render()};
-document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key==="f"&&!$("#app").classList.contains("hide")){e.preventDefault();$("#q").focus()}});
-document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>{S.view=b.dataset.v;render()});
+/* ---------- login: email + password, then emailed code ---------- */
+const SUPABASE_URL="https://YOUR-PROJECT.supabase.co";   // ← your Project URL
+const SUPABASE_ANON_KEY="YOUR-ANON-PUBLIC-KEY";          // ← your anon public key (never the service_role key)
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
 
+let mode="in", step="pw", pendEmail="", pendPw="";
+const err=m=>{$("#authErr").textContent=m||""};
+
+function setMode(m){
+  mode=m;step="pw";err("");
+  $("#stepPw").classList.remove("hide");$("#stepOtp").classList.add("hide");
+  $("#ltitle").textContent=m==="in"?"Sign in to your vault":"Create your account";
+  $("#authBtn").textContent=m==="in"?"Continue":"Create account";
+  $("#swap").textContent=m==="in"?"Create an account":"I already have an account";
+  $("#password").autocomplete=m==="in"?"current-password":"new-password";
+  $("#swap").classList.remove("hide");
+}
+function setStep(s){
+  step=s;err("");
+  const otp=s==="otp";
+  $("#stepPw").classList.toggle("hide",otp);
+  $("#stepOtp").classList.toggle("hide",!otp);
+  $("#swap").classList.toggle("hide",otp);
+  $("#authBtn").textContent=otp?"Verify and open vault":"Continue";
+  $("#ltitle").textContent=otp?"Check your email":"Sign in to your vault";
+  if(otp){$("#sentTo").textContent=maskEmail(pendEmail);$("#code").value="";$("#code").focus()}
+}
+async function sendCode(email){
+  const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:false}});
+  if(error){err(error.message);return false}
+  return true;
+}
+
+$("#swap").onclick=()=>setMode(mode==="in"?"up":"in");
+$("#resend").onclick=async()=>{err("");if(await sendCode(pendEmail))toast("Code sent")};
+
+$("#authForm").onsubmit=async e=>{
+  e.preventDefault();err("");
+  const btn=$("#authBtn");btn.disabled=true;
+  try{
+    if(step==="pw"){
+      const email=$("#email").value.trim().toLowerCase(), pw=$("#password").value;
+      if(!looksEmail(email))return err("Enter a valid email address.");
+      if(pw.length<8)return err("Password must be at least 8 characters.");
+      if(mode==="up"){
+        const {error}=await sb.auth.signUp({email,password:pw});
+        if(error)return err(error.message);
+        await sb.auth.signOut();
+        setMode("in");toast("Account created. Sign in now.");return;
+      }
+      const {error}=await sb.auth.signInWithPassword({email,password:pw});
+      if(error)return err(error.message);
+      await sb.auth.signOut();                 // password is correct; now require the email code
+      pendEmail=email;pendPw=pw;
+      if(await sendCode(email))setStep("otp");
+    }else{
+      const token=$("#code").value.replace(/\s/g,"");
+      if(!/^\d{6,8}$/.test(token))return err("Enter the code from your email.");
+      const {data,error}=await sb.auth.verifyOtp({email:pendEmail,token,type:"email"});
+      if(error)return err("Invalid or expired code.");
+      USER=data.user;
+      KEY=await deriveKey(pendPw,USER.id);
+      pendPw="";
+      if(!(await loadVault())){USER=null;KEY=null;setStep("pw");return err("Could not unlock this vault. The password may have changed.")}
+      enterApp();
+    }
+  }catch(x){err("Something went wrong. Check your connection and try again.")}
+  finally{btn.disabled=false}
+};
+
+function enterApp(){
+  $("#aemail").textContent=maskEmail(USER.email);
+  S.tab="all";S.view="vault";S.q="";
+  $("#login").classList.add("hide");$("#app").classList.remove("hide");
+  render();
+}
+$("#logout").onclick=async()=>{
+  try{await sb.auth.signOut()}catch(e){}
+  USER=null;KEY=null;pendPw="";S.items=[];$("#main").innerHTML="";
+  $("#password").value="";$("#code").value="";
+  $("#app").classList.add("hide");$("#login").classList.remove("hide");
+  setMode("in");
+};
+setMode("in");
 /* generator */
 let G={len:16,up:true,lo:true,num:true,sym:true,pw:""};
 function gen(){
