@@ -8,7 +8,7 @@ const app = fs.readFileSync("app.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
 const workerSource = fs.readFileSync("regex-worker.js", "utf8");
 
-function extractFunction(source, name) {
+function extractOneLineFunction(source, name) {\n  const start = source.indexOf("function " + name + "(");\n  assert.notEqual(start, -1, name + " should exist");\n  return source.slice(start, source.indexOf("\\n", start));\n}\n\nfunction extractFunction(source, name) {
   const start = source.indexOf("function " + name + "(");
   assert.notEqual(start, -1, name + " should exist");
   let depth = 0, opened = false, quote = null, escaped = false;
@@ -41,7 +41,7 @@ test("vault cryptography uses AES-GCM and PBKDF2 with random salt and IV", () =>
 
 test("JWT inspection rejects malformed segments and safely handles extreme timestamps", () => {
   const base64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const base64Function = extractFunction(app, "base64ToUtf8");
+  const base64Function = extractOneLineFunction(app, "base64ToUtf8");
   const jwtFunction = extractFunction(app, "inspectJwt");
   const context = { atob: (value) => Buffer.from(value, "base64").toString("binary"), TextDecoder, JSON, Date, Number, Array, Error };
   const decode = vm.runInNewContext("(" + base64Function + ")", context);
@@ -73,7 +73,7 @@ test("OSINT lookups have bounded request timeouts and explicit providers", () =>
 });
 
 test("domain validation rejects URLs without a valid public domain", () => {
-  const fn = extractFunction(app, "validDomain");
+  const fn = extractOneLineFunction(app, "validDomain");
   const validate = vm.runInNewContext("(" + fn + ")");
   assert.equal(validate("Example.com"), "example.com");
   assert.throws(() => validate("localhost"));
