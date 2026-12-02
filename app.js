@@ -70,7 +70,7 @@ function init(){renderCards();$$("[data-view]").forEach(b=>b.addEventListener("c
 const VAULT_KEY="vaultly.localVault.v1", PBKDF2_ITERATIONS=600000;
 let vaultKey=null,vaultEntries=[],editingEntry=null,vaultTimer=null,lastOsintReport=null;
 const bytesToB64=b=>{const a=new Uint8Array(b);let s="";for(let i=0;i<a.length;i+=0x8000)s+=String.fromCharCode(...a.subarray(i,i+0x8000));return btoa(s)};
-const b64ToBytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const b64ToBytes=s=>{if(typeof s!=="string"||! /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(s))throw Error("Invalid vault Base64 data.");return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
 async function deriveVaultKey(password,salt){const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:PBKDF2_ITERATIONS,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])}
 function vaultMeta(){try{return JSON.parse(localStorage.getItem(VAULT_KEY)||"null")}catch{return {invalid:true}}}
 async function persistVault(){if(!vaultKey)throw Error("Vault is locked.");const iv=crypto.getRandomValues(new Uint8Array(12)),plain=new TextEncoder().encode(JSON.stringify({version:1,entries:vaultEntries}));const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},vaultKey,plain);const meta=vaultMeta();localStorage.setItem(VAULT_KEY,JSON.stringify({version:1,kdf:"PBKDF2-SHA-256",iterations:PBKDF2_ITERATIONS,salt:meta.salt,iv:bytesToB64(iv),ciphertext:bytesToB64(encrypted)}))}
