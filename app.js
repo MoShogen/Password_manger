@@ -25,7 +25,26 @@ function toast(msg){const el=$("#toast");el.textContent=msg;el.classList.add("sh
 async function digest(input,algorithm){const hash=await crypto.subtle.digest(algorithm,new TextEncoder().encode(input));return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("")}
 function utf8ToBase64(s){const bytes=new TextEncoder().encode(s);let binary="";bytes.forEach(b=>binary+=String.fromCharCode(b));return btoa(binary)}
 function base64ToUtf8(s){const clean=s.replace(/\s/g,"");if(clean.length>1400000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(clean))throw Error("Invalid Base64 input.");const binary=atob(clean);return new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(binary,c=>c.charCodeAt(0)))}
-function inspectJwt(token){const p=token.trim().split(".");if(p.length!==3)throw Error("A JWT must contain three dot-separated segments.");const dec=x=>{const b=x.replace(/-/g,"+").replace(/_/g,"/");return JSON.parse(base64ToUtf8(b+"=".repeat((4-b.length%4)%4)))};const h=dec(p[0]),v=dec(p[1]);let out="HEADER\n"+JSON.stringify(h,null,2)+"\n\nPAYLOAD\n"+JSON.stringify(v,null,2)+"\n\nSIGNATURE\n"+(p[2]?"Present (not verified)":"Empty");if(v.exp)out+="\n\nExpiration: "+new Date(v.exp*1000).toISOString()+(v.exp*1000<Date.now()?" — expired":" — not yet expired");if(v.iat)out+="\nIssued at: "+new Date(v.iat*1000).toISOString();return out}
+function inspectJwt(token){
+ if(token.length>1000000)throw Error("JWT input is too large (maximum 1 MB).");
+ const parts=token.trim().split(".");
+ if(parts.length!==3||!parts[0]||!parts[1])throw Error("A JWT must contain a non-empty header and payload plus a signature segment.");
+ const decode=segment=>{
+  if(!/^[A-Za-z0-9_-]+$/.test(segment))throw Error("Invalid Base64URL segment.");
+  const base64=segment.replace(/-/g,"+").replace(/_/g,"/");
+  return JSON.parse(base64ToUtf8(base64+"=".repeat((4-base64.length%4)%4)));
+ };
+ const header=decode(parts[0]),payload=decode(parts[1]);
+ if(!header||Array.isArray(header)||typeof header!=="object"||!payload||Array.isArray(payload)||typeof payload!=="object")throw Error("JWT header and payload must be JSON objects.");
+ let out="HEADER\n"+JSON.stringify(header,null,2)+"\n\nPAYLOAD\n"+JSON.stringify(payload,null,2)+"\n\nSIGNATURE\n"+(parts[2]?"Present (not verified)":"Empty");
+ for(const [claim,label] of [["exp","Expiration"],["iat","Issued at"]]){
+  if(Number.isFinite(payload[claim])){
+   const ms=payload[claim]*1000;
+   if(Number.isFinite(ms)&&Math.abs(ms)<=8640000000000000)out+="\n"+label+": "+new Date(ms).toISOString()+(claim==="exp"?(ms<Date.now()?" — expired":" — not yet expired"):"");
+  }
+ }
+ return out;
+}
 function randomInt(max){const range=256-(256%max),a=new Uint8Array(1);let n;do{crypto.getRandomValues(a);n=a[0]}while(n>=range);return n%max}
 function generatePassword(v){const len=Number(v.length);if(!Number.isInteger(len)||len<8||len>128)throw Error("Length must be between 8 and 128.");const sets=[];if(v.lower)sets.push("abcdefghijklmnopqrstuvwxyz");if(v.upper)sets.push("ABCDEFGHIJKLMNOPQRSTUVWXYZ");if(v.digits)sets.push("0123456789");if(v.symbols)sets.push("!@#$%^&*()-_=+[]{}:,.?");if(!sets.length)throw Error("Select at least one character set.");const all=sets.join(""),chars=sets.map(s=>s[randomInt(s.length)]);while(chars.length<len)chars.push(all[randomInt(all.length)]);for(let i=chars.length-1;i>0;i--){const j=randomInt(i+1);[chars[i],chars[j]]=[chars[j],chars[i]]}return chars.join("")}
 function parseIPv4(s){const p=s.split(".");if(p.length!==4||p.some(x=>!/^\d{1,3}$/.test(x)||Number(x)>255))throw Error("Enter a valid IPv4 address.");return p.reduce((n,x)=>((n<<8)|Number(x))>>>0,0)}
