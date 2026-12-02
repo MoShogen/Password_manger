@@ -41,9 +41,11 @@ The target architecture is React + TypeScript + Vite for the frontend and FastAP
 - docs/security-model.md — security model and safe-use policy
 - docs/roadmap-v2.md — implementation roadmap
 
-## Legacy password-manager code
-Earlier commits and the current development branch may still contain password-manager backend scaffolding and tests. These are legacy artifacts from the previous project direction. They are not part of the new toolkit MVP and are not wired into the current frontend. They should be archived or removed only in a separate reviewed change after confirming there is no data or functionality to preserve.
+## Password Manager status and limitations
+The current Password Manager is a browser-local MVP. It encrypts the vault JSON with AES-256-GCM and derives the encryption key from a master password using PBKDF2-HMAC-SHA-256 (600,000 iterations) and a random salt. The encrypted blob is stored in localStorage. There is no account sync, server storage, recovery key, independent security audit, or cross-device recovery. Clearing browser storage can permanently destroy the vault. Do not use it as the sole storage location for critical credentials. The previous FastAPI account/vault backend remains separate and is not connected to this frontend.
 
+## OSINT status and limitations
+The OSINT Domain Footprint module requests domain registration data from rdap.org and DNS answers from Google Public DNS. The entered domain is transmitted to those providers. It is passive: no port scans, crawling, exploitation or mailbox probing. Provider availability, redaction, caching and rate limits affect results. SPF/DMARC detection is a basic TXT-record marker check, not a complete email-security assessment.
 ## Security and privacy
 - Local tools are designed to execute in the browser; they do not call the Vaultly API.
 - Do not paste secrets into JWT Inspector or share screenshots of generated passwords.
