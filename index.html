@@ -83,6 +83,37 @@
         </div>
         <footer class="page-footer"><span>VAULTLY <b>·</b> TOOL WORKSPACE</span><span>Understand the output. Verify important findings.</span></footer>
       </section>
+      <section class="content hidden" id="moduleView">
+        <button class="back-link" id="backFromModule">← Back to overview</button>
+        <div id="passwordModule" class="module-workspace hidden">
+          <div class="page-intro"><div class="eyebrow"><span class="eyebrow-line"></span> PRIVATE CREDENTIAL STORAGE</div><h1>Password <span>Manager.</span></h1><p>Your vault is encrypted in this browser and stored on this device only. Vaultly does not upload your entries.</p></div>
+          <div class="security-notice"><b>Local vault · Experimental</b><span>Encryption uses PBKDF2-HMAC-SHA-256 and AES-256-GCM. This is a local MVP, not an independently audited password manager. Do not use it as your only copy of critical credentials.</span></div>
+          <section id="vaultSetup" class="panel vault-auth-panel"><div class="panel-heading"><div><div class="eyebrow">GET STARTED</div><h3 id="vaultAuthTitle">Create your vault</h3></div><span class="module-symbol">▣</span></div><p id="vaultAuthDescription">Choose a strong master password. It encrypts your vault; it is not sent to a server.</p>
+            <div class="tool-field"><label for="masterPassword">Master password</label><input id="masterPassword" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters"></div>
+            <div class="tool-field" id="confirmPasswordField"><label for="masterPasswordConfirm">Confirm master password</label><input id="masterPasswordConfirm" type="password" autocomplete="new-password" placeholder="Repeat master password"></div>
+            <p class="field-help">If you forget this password, this MVP has no recovery mechanism. Keep a secure backup of your credentials elsewhere.</p>
+            <div class="tool-actions"><button class="primary-button" id="vaultAuthButton">Create encrypted vault →</button><span id="vaultAuthStatus" class="local-note"></span></div>
+          </section>
+          <section id="vaultDashboard" class="hidden"><div class="vault-toolbar"><div><div class="eyebrow">UNLOCKED VAULT</div><h2 id="vaultEntryCount">0 credentials</h2></div><button class="subtle-button" id="lockVault">Lock vault</button></div>
+            <div class="vault-layout"><section class="panel vault-form-panel"><div class="panel-heading"><div><div class="eyebrow">NEW ENTRY</div><h3>Add a credential</h3></div></div>
+              <div class="tool-field"><label for="entryTitle">Name / Service</label><input id="entryTitle" maxlength="100" placeholder="e.g. GitHub"></div>
+              <div class="tool-field"><label for="entryUsername">Username / Email</label><input id="entryUsername" maxlength="200" autocomplete="off" placeholder="username@example.com"></div>
+              <div class="tool-field"><label for="entryPassword">Password</label><input id="entryPassword" type="password" maxlength="2000" autocomplete="new-password" placeholder="Paste or generate a password"></div>
+              <div class="tool-field"><label for="entryNotes">Notes (optional)</label><textarea id="entryNotes" maxlength="2000" placeholder="Additional details..."></textarea></div>
+              <div class="tool-actions"><button class="primary-button" id="saveEntry">Save credential →</button><button class="subtle-button" id="cancelEdit">Clear</button></div>
+            </section><section class="panel vault-list-panel"><div class="panel-heading"><div><div class="eyebrow">YOUR CREDENTIALS</div><h3>Saved entries</h3></div><input id="vaultSearch" class="vault-search" type="search" placeholder="Search vault"></div><div id="vaultEntries" class="vault-entries"><div class="empty-vault">Your vault is empty. Add your first credential.</div></div></section></div>
+            <p class="vault-footnote">Auto-locks after 5 minutes of inactivity. Clipboard copies are not automatically cleared by the browser.</p>
+          </section>
+        </div>
+        <div id="osintModule" class="module-workspace hidden">
+          <div class="page-intro"><div class="eyebrow"><span class="eyebrow-line"></span> OPEN-SOURCE INTELLIGENCE</div><h1>OSINT <span>Workspace.</span></h1><p>Build a passive footprint of a public domain using registration and DNS data.</p></div>
+          <div class="security-notice osint-notice"><b>Passive lookup only</b><span>When you run a lookup, the domain is sent to RDAP and Google Public DNS. Do not investigate systems without authorization. No port scanning, crawling or account discovery is performed.</span></div>
+          <section class="panel osint-search-panel"><div class="panel-heading"><div><div class="eyebrow">TARGET</div><h3>Domain footprint</h3></div><span class="module-symbol rose-symbol">◎</span></div><div class="osint-search-row"><div class="tool-field"><label for="osintDomain">Domain name</label><input id="osintDomain" type="text" placeholder="example.com" autocomplete="off"></div><button class="primary-button" id="runOsint">Investigate →</button></div><p class="field-help">Enter a domain only, without a URL path. Example: example.com</p></section>
+          <section id="osintResults" class="hidden"><div class="osint-result-heading"><div><div class="eyebrow">INTELLIGENCE REPORT</div><h2 id="osintTarget">example.com</h2></div><span id="osintTimestamp" class="local-note"></span></div><div class="osint-grid" id="osintCards"></div><section class="panel osint-raw-panel"><div class="panel-heading"><div><div class="eyebrow">RAW DATA</div><h3>Provider responses</h3></div><button class="subtle-button" id="copyOsint">Copy report</button></div><pre id="osintRaw" class="result-output"></pre></section></section>
+          <div class="info-panel panel"><div class="info-icon">ⓘ</div><div><b>How to interpret results</b><p>RDAP registration data can be redacted or stale. DNS answers reflect the resolver's current response and may be affected by caching. Missing data does not prove a domain is inactive or safe.</p></div></div>
+        </div>
+        <footer class="page-footer"><span>VAULTLY <b>·</b> SECURITY MODULES</span><span>Verify important findings independently.</span></footer>
+      </section>
     </main>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
