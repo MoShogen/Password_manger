@@ -9,9 +9,9 @@ This checklist distinguishes implemented behavior from release requirements. A c
 - [x] Password Manager derives a key using PBKDF2-HMAC-SHA-256 with 600,000 iterations and a random salt.
 - [x] Vault ciphertext uses a fresh 96-bit IV on each save.
 - [x] Vault auto-locks after five minutes and when the document becomes hidden.
-- [x] OSINT performs passive RDAP and DNS-over-HTTPS lookups.
+- [x] OSINT performs passive RDAP and DNS-over-HTTPS lookups (A, AAAA, MX, TXT, NS, CAA and DMARC TXT).
 - [x] Remote OSINT requests have a ten-second timeout.
-- [x] Regex evaluation runs in a Web Worker with a 500 ms termination timeout.
+- [x] Regex evaluation runs in a Web Worker with a 500 ms termination timeout.\n- [x] Node.js smoke tests cover module presence, vault crypto invariants, JWT parsing, domain validation, OSINT request boundaries and regex-worker behavior.\n- [ ] Latest branch head has a completed CI run; the newest visible successful run predates the current test additions.
 - [x] README describes the local-only and provider data-transfer boundaries.
 - [ ] Browser-level interaction and accessibility tests have been run.
 - [ ] A full manual test has been completed in current Chrome, Firefox and Safari.
