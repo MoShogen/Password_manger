@@ -2,7 +2,7 @@
 
 Vaultly is a browser-first cybersecurity toolkit for learners and security professionals. It brings practical network, web-security, cryptography, developer and OSINT utilities into one responsive workspace.
 
-> **Current status:** Early MVP. The initial toolkit utilities run locally in the browser. The Password Manager is a local encrypted-vault MVP. OSINT currently performs passive domain registration and DNS lookups through RDAP and Google Public DNS. Further network intelligence and advanced analysis remain roadmap items. Do not treat tool cards or roadmap entries as proof of capability.
+> **Current status:** Early MVP. The initial toolkit utilities run locally in the browser. The Password Manager is a local encrypted-vault MVP. OSINT currently performs passive domain registration and DNS lookups (A, AAAA, MX, TXT, NS, CAA and DMARC TXT) through RDAP and Google Public DNS. Further network intelligence and advanced analysis remain roadmap items. Do not treat tool cards or roadmap entries as proof of capability.
 
 ## Product principles
 - Local-first: core tools process inputs in the browser and do not upload them.
