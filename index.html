@@ -26,7 +26,8 @@
       <button class="side-link" data-category="Web Security"><span class="cat-dot blue"></span> Web security</button>
       <button class="side-link" data-category="Cryptography"><span class="cat-dot violet"></span> Cryptography</button>
       <button class="side-link" data-category="Developer"><span class="cat-dot amber"></span> Developer</button>
-      <button class="side-link" data-category="OSINT"><span class="cat-dot rose"></span> OSINT <span class="soon">SOON</span></button>
+      <button class="side-link" data-module="password"><span class="side-icon">▣</span> Password Manager</button>
+      <button class="side-link" data-module="osint"><span class="cat-dot rose"></span> OSINT</button>
       <div class="sidebar-bottom">
         <div class="privacy-card"><span class="privacy-icon">◈</span><div><b>Privacy first</b><p>Local tools run in your browser. Your input stays on this device.</p></div></div>
         <div class="sidebar-foot"><span class="status-dot"></span> Browser workspace <span class="version">v0.1</span></div>
@@ -52,6 +53,11 @@
         <div class="section-heading"><div><div class="eyebrow">TOOLBOX</div><h2>Explore your toolkit</h2><p>Pick a tool and get straight to work.</p></div><button class="text-button" data-open-all>View all tools <span>→</span></button></div>
         <div class="tool-grid featured-grid" id="featuredGrid"></div>
 
+        <div class="section-heading module-section-heading"><div><div class="eyebrow">CORE MODULES</div><h2>Your security essentials</h2><p>Protect credentials and investigate public digital footprints.</p></div></div>
+        <div class="module-grid">
+          <button class="module-card" data-module="password"><span class="module-symbol">▣</span><span class="module-copy"><b>Password Manager</b><small>Encrypted local vault · Master-password protected</small></span><span class="module-arrow">↗</span></button>
+          <button class="module-card" data-module="osint"><span class="module-symbol rose-symbol">◎</span><span class="module-copy"><b>OSINT Workspace</b><small>Domain registration, DNS records and footprint</small></span><span class="module-arrow">↗</span></button>
+        </div>
         <div class="lower-grid">
           <section class="panel learning-panel"><div class="panel-top"><div><div class="eyebrow">LEARN AS YOU GO</div><h3>Know what you're doing.</h3></div><span class="panel-symbol">⌁</span></div><p>Every tool includes context, practical guidance, and honest limitations — because understanding the result matters as much as getting it.</p><div class="learning-points"><span>01 <b>Understand</b></span><span>02 <b>Experiment</b></span><span>03 <b>Verify</b></span></div></section>
           <section class="panel privacy-panel"><div class="panel-top"><div><div class="eyebrow">BUILT DIFFERENT</div><h3>Local by default.</h3></div><span class="privacy-large">◈</span></div><p>Core utilities execute locally in your browser. No account, no upload, no unnecessary data collection.</p><div class="privacy-foot"><span class="status-dot"></span> Your data stays yours</div></section>
