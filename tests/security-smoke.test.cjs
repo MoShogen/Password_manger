@@ -14,7 +14,7 @@ function extractFunction(source, name) {
   let depth = 0, opened = false, quote = null, escaped = false;
   for (let i = source.indexOf("{", start); i < source.length; i++) {
     const ch = source[i];
-    if (quote) { if (escaped) escaped = false; else if (ch === "\\\\") escaped = true; else if (ch === quote) quote = null; continue; }
+    if (quote) { if (escaped) escaped = false; else if (ch.charCodeAt(0) === 92) escaped = true; else if (ch === quote) quote = null; continue; }
     if (ch === "\"" || ch === "'" || ch === "`") { quote = ch; continue; }
     if (ch === "{") { depth++; opened = true; }
     if (ch === "}" && opened && --depth === 0) return source.slice(start, i + 1);
@@ -49,7 +49,7 @@ test("JWT inspection rejects malformed segments and safely handles extreme times
   const inspect = vm.runInNewContext("(" + jwtFunction + ")", context);
   const token = base64({ alg: "none" }) + "." + base64({ exp: 1e100, sub: "demo" }) + ".";
   assert.match(inspect(token), /SIGNATURE/);
-  assert.throws(() => inspect("a.b.c"), /Base64URL/);
+  assert.throws(() => inspect("!.e30."), /Base64URL/);
   assert.throws(() => inspect("a.b"), /three dot-separated/);
 });
 
