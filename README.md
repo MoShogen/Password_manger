@@ -21,9 +21,9 @@ Vaultly is a browser-first cybersecurity toolkit for learners and security profe
 | Password Generator | Cryptography | Browser crypto randomness |
 | IPv4 Subnet Calculator | Network | Browser |
 | JSON Formatter | Developer | Browser |
-| Regex Tester | Developer | Browser JavaScript RegExp |
+| Regex Tester | Developer | Browser JavaScript RegExp in a timed Web Worker |
 | Password Manager | Core | Local AES-256-GCM encrypted vault; PBKDF2 key derivation |
-| OSINT Domain Footprint | OSINT | Passive RDAP + Google Public DNS lookups |
+| OSINT Domain Footprint | OSINT | Passive RDAP + Google Public DNS lookups with request timeouts |
 
 Base64 and URL encoding are not encryption. Hashing is not encryption. JWT decoding does not validate a token's signature, issuer or audience.
 
