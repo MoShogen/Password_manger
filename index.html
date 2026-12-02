@@ -1,54 +1,85 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Vaultly – Password Manager</title>
-
-<link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0f0e">
+  <meta name="description" content="Vaultly — a practical cybersecurity toolkit for learners and security professionals.">
+  <title>Vaultly — Cybersecurity Toolkit</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="Vaultly home">
+        <span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="m8 10 4-2.3 4 2.3v4l-4 2.3L8 14z"/></svg></span>
+        <span>vaultly<span class="brand-period">.</span><small>SECURITY TOOLKIT</small></span>
+      </a>
+      <div class="side-label">WORKSPACE</div>
+      <button class="side-link active" data-view="overview"><span class="side-icon">⌂</span> Overview</button>
+      <button class="side-link" data-view="all"><span class="side-icon">▦</span> All tools <span class="nav-count" id="toolCount">08</span></button>
+      <div class="side-label side-label-spaced">CATEGORIES</div>
+      <button class="side-link" data-category="Network"><span class="cat-dot mint"></span> Network</button>
+      <button class="side-link" data-category="Web Security"><span class="cat-dot blue"></span> Web security</button>
+      <button class="side-link" data-category="Cryptography"><span class="cat-dot violet"></span> Cryptography</button>
+      <button class="side-link" data-category="Developer"><span class="cat-dot amber"></span> Developer</button>
+      <button class="side-link" data-category="OSINT"><span class="cat-dot rose"></span> OSINT <span class="soon">SOON</span></button>
+      <div class="sidebar-bottom">
+        <div class="privacy-card"><span class="privacy-icon">◈</span><div><b>Privacy first</b><p>Local tools run in your browser. Your input stays on this device.</p></div></div>
+        <div class="sidebar-foot"><span class="status-dot"></span> Browser workspace <span class="version">v0.1</span></div>
+      </div>
+    </aside>
 
-<section id="login">
-  <form class="lcard" id="authForm">
-    <div class="logo"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Vaultly</div>
-    <h2 id="authTitle">Create your vault</h2>
-    <p class="muted" id="authHint">Choose a strong master password. It is never stored.</p>
-    <label for="masterPassword">Master password</label>
-    <input id="masterPassword" type="password" autocomplete="current-password" minlength="12" required placeholder="At least 12 characters">
-    <div id="confirmWrap">
-      <label for="confirmPassword">Confirm master password</label>
-      <input id="confirmPassword" type="password" autocomplete="new-password" placeholder="Enter it again">
-    </div>
-    <div id="migrationWrap" class="migration">
-      <label class="migrationChoice"><input id="migrateLegacy" type="checkbox"> Import my previous Vaultly demo items</label>
-      <p class="muted small">The old version stored data without encryption. Importing encrypts the items into the new vault and removes the old plaintext copy after successful creation.</p>
-    </div>
-    <input id="authMode" type="hidden" value="setup">
-    <p id="authError" class="auth-error hide" role="alert"></p>
-    <button class="btn pri" id="authSubmit" type="submit" style="width:100%;justify-content:center;margin-top:18px">Create encrypted vault</button>
-    <p class="muted small">Your vault is encrypted on this device. If you forget the master password, there is no password reset.</p>
-  </form>
-</section>
+    <main class="main-area">
+      <header class="topbar">
+        <button class="mobile-menu" id="menuToggle" aria-label="Toggle navigation">☰</button>
+        <div class="breadcrumb"><span>Workspace</span><i>/</i><b id="crumbCurrent">Overview</b></div>
+        <div class="top-actions">
+          <div class="system-status"><span class="status-dot"></span> All systems operational</div>
+          <a class="github-link" href="https://github.com/MoShogen/Password_manger" target="_blank" rel="noreferrer">GitHub ↗</a>
+        </div>
+      </header>
 
-<section id="app" class="hide">
-  <header class="top">
-    <div style="display:flex;gap:4px"><button class="ic" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/></svg></button><button class="ic" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 00-2-1.2L14 3h-4l-.6 2.7a7 7 0 00-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 000 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 002 1.2L10 21h4l.6-2.7a7 7 0 002-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z"/></svg></button></div>
-    <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" placeholder="Search all items" aria-label="Search all items"><kbd>ctrl + F</kbd></div>
-    <button class="avatar" id="logout" title="Sign out" aria-label="Sign out">Mo</button>
-  </header>
-  <div class="body">
-    <nav class="side">
-      <div class="who"><b>Signed in</b><div class="muted" id="aemail" style="font-size:13px;margin-top:4px"></div></div>
-      <button class="nav on" data-v="vault"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="12" r="3"/></svg>Vault</button>
-      <button class="nav" data-v="gen"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-3-6.7M21 4v5h-5"/></svg>Password Generator</button>
-    </nav>
-    <main class="main" id="main"></main>
+      <section class="content" id="overviewView">
+        <div class="welcome-row">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> YOUR SECURITY WORKSPACE</div><h1>Security starts<br>with <span>curiosity.</span></h1><p class="hero-copy">A practical collection of tools for exploring, testing, and understanding the digital world.</p></div>
+          <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit-core"><svg viewBox="0 0 80 80"><path d="M40 8 65 22v36L40 72 15 58V22z"/><path d="m27 32 13-8 13 8v16l-13 8-13-8z"/><path d="M40 24v32M27 32l26 16M53 32 27 48"/></svg></div><span class="orbit-tag tag-a">SHA-256</span><span class="orbit-tag tag-b">DNS</span><span class="orbit-tag tag-c">JWT</span></div>
+        </div>
+
+        <div class="section-heading"><div><div class="eyebrow">TOOLBOX</div><h2>Explore your toolkit</h2><p>Pick a tool and get straight to work.</p></div><button class="text-button" data-open-all>View all tools <span>→</span></button></div>
+        <div class="tool-grid featured-grid" id="featuredGrid"></div>
+
+        <div class="lower-grid">
+          <section class="panel learning-panel"><div class="panel-top"><div><div class="eyebrow">LEARN AS YOU GO</div><h3>Know what you're doing.</h3></div><span class="panel-symbol">⌁</span></div><p>Every tool includes context, practical guidance, and honest limitations — because understanding the result matters as much as getting it.</p><div class="learning-points"><span>01 <b>Understand</b></span><span>02 <b>Experiment</b></span><span>03 <b>Verify</b></span></div></section>
+          <section class="panel privacy-panel"><div class="panel-top"><div><div class="eyebrow">BUILT DIFFERENT</div><h3>Local by default.</h3></div><span class="privacy-large">◈</span></div><p>Core utilities execute locally in your browser. No account, no upload, no unnecessary data collection.</p><div class="privacy-foot"><span class="status-dot"></span> Your data stays yours</div></section>
+        </div>
+        <footer class="page-footer"><span>VAULTLY <b>·</b> CYBERSECURITY TOOLKIT</span><span>Built for curious minds.</span></footer>
+      </section>
+
+      <section class="content hidden" id="catalogView">
+        <div class="page-intro"><div class="eyebrow"><span class="eyebrow-line"></span> TOOL DIRECTORY</div><h1>Find your <span>tool.</span></h1><p>Small utilities. Clear answers. Practical security knowledge.</p></div>
+        <div class="catalog-controls"><div class="search-box"><span>⌕</span><input id="toolSearch" type="search" placeholder="Search tools, categories..." autocomplete="off"></div><div class="filter-row" id="filterRow"><button class="filter-chip active" data-filter="All">All tools</button><button class="filter-chip" data-filter="Network">Network</button><button class="filter-chip" data-filter="Web Security">Web security</button><button class="filter-chip" data-filter="Cryptography">Cryptography</button><button class="filter-chip" data-filter="Developer">Developer</button></div></div>
+        <div class="catalog-meta"><span id="resultCount">8 tools</span><span>LOCAL TOOLS <i class="status-dot"></i></span></div>
+        <div class="tool-grid catalog-grid" id="catalogGrid"></div>
+        <footer class="page-footer"><span>VAULTLY <b>·</b> TOOL DIRECTORY</span><span>More tools are on the roadmap.</span></footer>
+      </section>
+
+      <section class="content hidden" id="toolView">
+        <button class="back-link" id="backToTools">← Back to tools</button>
+        <div class="tool-workspace">
+          <div class="tool-heading"><div class="tool-icon-large" id="activeIcon"></div><div><div class="eyebrow" id="activeCategory"></div><h1 id="activeTitle">Tool</h1><p id="activeDescription"></p></div><span class="availability"><i class="status-dot"></i> AVAILABLE</span></div>
+          <div class="tool-layout"><section class="panel tool-input-panel"><div class="panel-heading"><div><div class="eyebrow">INPUT</div><h3>Configure your analysis</h3></div><button class="subtle-button" id="clearTool">Clear</button></div><div id="toolForm"></div><div class="tool-actions"><button class="primary-button" id="runTool">Run tool <span>→</span></button><span class="local-note"><i class="status-dot"></i> Runs locally</span></div></section>
+          <section class="panel result-panel"><div class="panel-heading"><div><div class="eyebrow">OUTPUT</div><h3>Your results</h3></div><button class="subtle-button" id="copyResult" disabled>Copy result</button></div><div id="resultArea" class="result-empty"><div class="empty-orbit">⌁</div><b>Waiting for input</b><p>Configure the tool and run it to see your results here.</p></div></section></div>
+          <section class="panel info-panel"><div class="info-icon">ⓘ</div><div><b>What this tool does</b><p id="activeHelp"></p><p class="tool-limit" id="activeLimit"></p></div></section>
+        </div>
+        <footer class="page-footer"><span>VAULTLY <b>·</b> TOOL WORKSPACE</span><span>Understand the output. Verify important findings.</span></footer>
+      </section>
+    </main>
   </div>
-</section>
-
-<div id="modal" class="modal hide"><div class="mbox" id="mbox"></div></div>
-
-<script src="app.js"></script>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
 </body>
 </html>
