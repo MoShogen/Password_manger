@@ -2,7 +2,7 @@
 
 This catalogue separates the planned platform breadth from the initial working release.
 
-## Browser-local tools (MVP)
+## Core modules\n- **Password Manager (local MVP):** AES-256-GCM encrypted vault, PBKDF2-HMAC-SHA-256 key derivation (600,000 iterations), random salt/IV, localStorage ciphertext, CRUD, search, clipboard copy and five-minute auto-lock. No recovery key, sync or independent audit; do not treat as production-ready.\n\n## Browser-local tools (MVP)
 | Tool | Inputs | Output | Implementation / limitation |
 |---|---|---|---|
 | Hash Generator | Text or file (later) | SHA-256, SHA-384, SHA-512 | Web Crypto; hashing is not encryption |
