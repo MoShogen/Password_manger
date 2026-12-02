@@ -60,6 +60,12 @@ test("vault unlock rejects malformed metadata instead of overwriting it", () => 
   assert.match(app, /payload.entries.some/);
 });
 
+test("OSINT includes NS and CAA records and utility inputs are capped", () => {
+  assert.match(app, /dnsLookup\(domain,"NS"\)/);
+  assert.match(app, /dnsLookup\(domain,"CAA"\)/);
+  assert.match(app, /Combined input exceeds the 1 MB safety limit/);
+});
+
 test("OSINT lookups have bounded request timeouts and explicit providers", () => {
   assert.match(app, /AbortSignal\.timeout\(10000\)/);
   assert.match(app, /https:\/\/rdap\.org\/domain\//);
