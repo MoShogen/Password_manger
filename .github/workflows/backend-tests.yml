@@ -16,6 +16,8 @@ jobs:
         run: |
           node --check app.js
           node --check regex-worker.js
+      - name: Run frontend smoke tests
+        run: node --test tests/*.test.cjs
       - name: Verify required frontend assets
         run: |
           test -s index.html
