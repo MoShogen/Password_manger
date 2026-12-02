@@ -63,5 +63,5 @@ All MVP tools run in the browser. They must not transmit input to a remote servi
 - Warn about catastrophic backtracking. A future worker with execution timeout should be considered before exposing arbitrary patterns to a public service.
 - Tests: simple match, capture groups, global matching, zero-length matches, invalid syntax and duplicate flags.
 
-## Future remote tool contract
+## OSINT Domain Footprint\n- Input: a public domain name, not a URL or IP address.\n- Data sources: rdap.org and Google Public DNS over HTTPS.\n- Records: A, AAAA, MX, TXT, NS, CAA and _dmarc TXT.\n- Request behavior: parallel passive lookups with a 10-second per-request timeout.\n- Output: registration events/status/nameservers, DNS answers, basic SPF/DMARC marker detection and provider errors.\n- Privacy: the domain is sent to the named third-party providers; no results are retained unless explicitly copied by the user.\n- Limitations: no certificate transparency, subdomain enumeration, ASN enrichment, port scanning or exploit testing. SPF/DMARC markers are not full policy validation.\n\n## Future remote tool contract
 Remote tools must declare: provider, data transmitted, purpose, authorization requirements, timeout, payload cap, rate limit, retention, output provenance and limitations. Never create an anonymous open proxy or arbitrary server-side URL fetch endpoint.
