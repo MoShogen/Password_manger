@@ -39,7 +39,7 @@
         <button class="mobile-menu" id="menuToggle" aria-label="Toggle navigation">☰</button>
         <div class="breadcrumb"><span>Workspace</span><i>/</i><b id="crumbCurrent">Overview</b></div>
         <div class="top-actions">
-          <div class="system-status"><span class="status-dot"></span> All systems operational</div>
+          <div class="system-status"><span class="status-dot"></span> Browser workspace ready</div>
           <a class="github-link" href="https://github.com/MoShogen/Password_manger" target="_blank" rel="noreferrer">GitHub ↗</a>
         </div>
       </header>
@@ -78,7 +78,7 @@
         <div class="tool-workspace">
           <div class="tool-heading"><div class="tool-icon-large" id="activeIcon"></div><div><div class="eyebrow" id="activeCategory"></div><h1 id="activeTitle">Tool</h1><p id="activeDescription"></p></div><span class="availability"><i class="status-dot"></i> AVAILABLE</span></div>
           <div class="tool-layout"><section class="panel tool-input-panel"><div class="panel-heading"><div><div class="eyebrow">INPUT</div><h3>Configure your analysis</h3></div><button class="subtle-button" id="clearTool">Clear</button></div><div id="toolForm"></div><div class="tool-actions"><button class="primary-button" id="runTool">Run tool <span>→</span></button><span class="local-note"><i class="status-dot"></i> Runs locally</span></div></section>
-          <section class="panel result-panel"><div class="panel-heading"><div><div class="eyebrow">OUTPUT</div><h3>Your results</h3></div><button class="subtle-button" id="copyResult" disabled>Copy result</button></div><div id="resultArea" class="result-empty"><div class="empty-orbit">⌁</div><b>Waiting for input</b><p>Configure the tool and run it to see your results here.</p></div></section></div>
+          <section class="panel result-panel"><div class="panel-heading"><div><div class="eyebrow">OUTPUT</div><h3>Your results</h3></div><button class="subtle-button" id="copyResult" disabled>Copy result</button></div><div id="resultArea" class="result-empty" role="status" aria-live="polite" aria-atomic="true"><div class="empty-orbit">⌁</div><b>Waiting for input</b><p>Configure the tool and run it to see your results here.</p></div></section></div>
           <section class="panel info-panel"><div class="info-icon">ⓘ</div><div><b>What this tool does</b><p id="activeHelp"></p><p class="tool-limit" id="activeLimit"></p></div></section>
         </div>
         <footer class="page-footer"><span>VAULTLY <b>·</b> TOOL WORKSPACE</span><span>Understand the output. Verify important findings.</span></footer>
@@ -101,7 +101,7 @@
               <div class="tool-field"><label for="entryPassword">Password</label><input id="entryPassword" type="password" maxlength="2000" autocomplete="new-password" placeholder="Paste or generate a password"></div>
               <div class="tool-field"><label for="entryNotes">Notes (optional)</label><textarea id="entryNotes" maxlength="2000" placeholder="Additional details..."></textarea></div>
               <div class="tool-actions"><button class="primary-button" id="saveEntry">Save credential →</button><button class="subtle-button" id="cancelEdit">Clear</button></div>
-            </section><section class="panel vault-list-panel"><div class="panel-heading"><div><div class="eyebrow">YOUR CREDENTIALS</div><h3>Saved entries</h3></div><input id="vaultSearch" class="vault-search" type="search" placeholder="Search vault"></div><div id="vaultEntries" class="vault-entries"><div class="empty-vault">Your vault is empty. Add your first credential.</div></div></section></div>
+            </section><section class="panel vault-list-panel"><div class="panel-heading"><div><div class="eyebrow">YOUR CREDENTIALS</div><h3>Saved entries</h3></div><input id="vaultSearch" class="vault-search" type="search" placeholder="Search vault"></div><div id="vaultEntries" class="vault-entries" aria-live="polite"><div class="empty-vault">Your vault is empty. Add your first credential.</div></div></section></div>
             <p class="vault-footnote">Auto-locks after 5 minutes of inactivity. Clipboard copies are not automatically cleared by the browser.</p>
           </section>
         </div>
@@ -109,7 +109,7 @@
           <div class="page-intro"><div class="eyebrow"><span class="eyebrow-line"></span> OPEN-SOURCE INTELLIGENCE</div><h1>OSINT <span>Workspace.</span></h1><p>Build a passive footprint of a public domain using registration and DNS data.</p></div>
           <div class="security-notice osint-notice"><b>Passive lookup only</b><span>When you run a lookup, the domain is sent to RDAP and Google Public DNS. Do not investigate systems without authorization. No port scanning, crawling or account discovery is performed.</span></div>
           <section class="panel osint-search-panel"><div class="panel-heading"><div><div class="eyebrow">TARGET</div><h3>Domain footprint</h3></div><span class="module-symbol rose-symbol">◎</span></div><div class="osint-search-row"><div class="tool-field"><label for="osintDomain">Domain name</label><input id="osintDomain" type="text" placeholder="example.com" autocomplete="off"></div><button class="primary-button" id="runOsint">Investigate →</button></div><p class="field-help">Enter a domain only, without a URL path. Example: example.com</p></section>
-          <section id="osintResults" class="hidden"><div class="osint-result-heading"><div><div class="eyebrow">INTELLIGENCE REPORT</div><h2 id="osintTarget">example.com</h2></div><span id="osintTimestamp" class="local-note"></span></div><div class="osint-grid" id="osintCards"></div><section class="panel osint-raw-panel"><div class="panel-heading"><div><div class="eyebrow">RAW DATA</div><h3>Provider responses</h3></div><button class="subtle-button" id="copyOsint">Copy report</button></div><pre id="osintRaw" class="result-output"></pre></section></section>
+          <section id="osintResults" class="hidden" aria-live="polite"><div class="osint-result-heading"><div><div class="eyebrow">INTELLIGENCE REPORT</div><h2 id="osintTarget">example.com</h2></div><span id="osintTimestamp" class="local-note"></span></div><div class="osint-grid" id="osintCards"></div><section class="panel osint-raw-panel"><div class="panel-heading"><div><div class="eyebrow">RAW DATA</div><h3>Provider responses</h3></div><button class="subtle-button" id="copyOsint">Copy report</button></div><pre id="osintRaw" class="result-output"></pre></section></section>
           <div class="info-panel panel"><div class="info-icon">ⓘ</div><div><b>How to interpret results</b><p>RDAP registration data can be redacted or stale. DNS answers reflect the resolver's current response and may be affected by caching. Missing data does not prove a domain is inactive or safe.</p></div></div>
         </div>
         <footer class="page-footer"><span>VAULTLY <b>·</b> SECURITY MODULES</span><span>Verify important findings independently.</span></footer>
