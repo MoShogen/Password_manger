@@ -8,7 +8,13 @@ const app = fs.readFileSync("app.js", "utf8");
 const html = fs.readFileSync("index.html", "utf8");
 const workerSource = fs.readFileSync("regex-worker.js", "utf8");
 
-function extractOneLineFunction(source, name) {\n  const start = source.indexOf("function " + name + "(");\n  assert.notEqual(start, -1, name + " should exist");\n  return source.slice(start, source.indexOf("\\n", start));\n}\n\nfunction extractFunction(source, name) {
+function extractOneLineFunction(source, name) {
+  const start = source.indexOf("function " + name + "(");
+  assert.notEqual(start, -1, name + " should exist");
+  return source.slice(start, source.indexOf("\\n", start));
+}
+
+function extractFunction(source, name) {
   const start = source.indexOf("function " + name + "(");
   assert.notEqual(start, -1, name + " should exist");
   let depth = 0, opened = false, quote = null, escaped = false;
