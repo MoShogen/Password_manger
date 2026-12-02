@@ -39,6 +39,27 @@ test("vault cryptography uses AES-GCM and PBKDF2 with random salt and IV", () =>
   assert.match(app, /localStorage\.setItem\(VAULT_KEY/);
 });
 
+test("JWT inspection rejects malformed segments and safely handles extreme timestamps", () => {
+  const base64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const base64Function = extractFunction(app, "base64ToUtf8");
+  const jwtFunction = extractFunction(app, "inspectJwt");
+  const context = { atob: (value) => Buffer.from(value, "base64").toString("binary"), TextDecoder, JSON, Date, Number, Array, Error };
+  const decode = vm.runInNewContext("(" + base64Function + ")", context);
+  context.base64ToUtf8 = decode;
+  const inspect = vm.runInNewContext("(" + jwtFunction + ")", context);
+  const token = base64({ alg: "none" }) + "." + base64({ exp: 1e100, sub: "demo" }) + ".";
+  assert.match(inspect(token), /SIGNATURE/);
+  assert.throws(() => inspect("a.b.c"), /Base64URL/);
+  assert.throws(() => inspect("a.b"), /three dot-separated/);
+});
+
+test("vault unlock rejects malformed metadata instead of overwriting it", () => {
+  assert.match(app, /meta\?\.invalid/);
+  assert.match(app, /Do not create a replacement vault over this data/);
+  assert.match(app, /salt.length!==16\|\|iv.length!==12/);
+  assert.match(app, /payload.entries.some/);
+});
+
 test("OSINT lookups have bounded request timeouts and explicit providers", () => {
   assert.match(app, /AbortSignal\.timeout\(10000\)/);
   assert.match(app, /https:\/\/rdap\.org\/domain\//);
