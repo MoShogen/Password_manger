@@ -51,3 +51,8 @@ Tools requiring external network access are clearly marked as server/API-depende
 - Each result includes copy/reset controls and relevant caveats.
 - No user-provided content is sent to a server by local-only tools.
 - Unit tests cover parsing, validation, boundary cases and error handling.
+
+
+## Core modules now present
+- Password Manager: browser-local encrypted vault using AES-256-GCM and PBKDF2-HMAC-SHA-256 (600,000 iterations), with credential CRUD, search and inactivity lock. No recovery key or synchronization; experimental only.
+- OSINT Domain Footprint: passive RDAP registration lookup and DNS A/AAAA/MX/TXT/DMARC TXT queries through public providers. The user is told which providers receive the target domain.
