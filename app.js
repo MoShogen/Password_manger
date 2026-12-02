@@ -59,7 +59,7 @@ function testRegex(pattern,flags,sample){
   try{worker=new Worker("regex-worker.js")}catch(e){reject(Error("This browser could not start the isolated regex worker."));return}
   const finish=()=>worker.terminate();
   const timer=setTimeout(()=>{finish();reject(Error("Regex execution exceeded 500 ms and was stopped. Review the pattern for catastrophic backtracking."))},500);
-  worker.onmessage=e=>{clearTimeout(timer);finish();if(!e.data.ok){reject(Error(e.data.error));return}const matches=e.data.matches;resolve("Matches found: "+matches.length+"\\n\\n"+(matches.length?matches.map((m,i)=>(i+1)+". "+JSON.stringify(m.match)+" at index "+m.index+(m.groups.length?" | groups: "+JSON.stringify(m.groups):"")).join("\\n"):"No matches."))};
+  worker.onmessage=e=>{clearTimeout(timer);finish();if(!e.data.ok){reject(Error(e.data.error));return}const matches=e.data.matches;resolve("Matches found: "+matches.length+"\n\n"+(matches.length?matches.map((m,i)=>(i+1)+". "+JSON.stringify(m.match)+" at index "+m.index+(m.groups.length?" | groups: "+JSON.stringify(m.groups):"")).join("\n"):"No matches."))};
   worker.onerror=()=>{clearTimeout(timer);finish();reject(Error("Regex worker failed."))};
   worker.postMessage({pattern,flags,sample});
  });
