@@ -1,259 +1,37 @@
-const I={
- all:'<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>',
- web:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>',
- app:'<svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
- card:'<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',
- file:'<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5zM14 3v5h5M9 13h6M9 17h6"/></svg>',
- plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
- copy:'<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/></svg>',
- trash:'<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
- eye:'<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
- gen:'<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-3-6.7M21 4v5h-5"/></svg>'
-};
-const show=v=>v;
-const TYPES={web:{n:"Websites",s:"Website"},app:{n:"Apps",s:"App"},card:{n:"Credit Cards",s:"Credit card"},file:{n:"Files",s:"File"}};
-const $=s=>document.querySelector(s);
-const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-
-
-let S={items:[],tab:"all",view:"vault",q:""};
-let vaultKey=null;
-let vaultSalt=null;
-const VAULT_STORAGE_KEY="vaultly.encrypted.v1";
-const LEGACY_STORAGE_KEY="vaultly";
-const PBKDF2_ITERATIONS=600000;
-const LOCK_AFTER_MS=5*60*1000;
-let lockTimer=null;
-const bytesToBase64=b=>{
-  const bytes=new Uint8Array(b);
-  let binary="";
-  for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
-  return btoa(binary);
-};
-const base64ToBytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-async function deriveVaultKey(password,salt){
-  const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);
-  return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:PBKDF2_ITERATIONS},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
-}
-async function encryptVault(items,key){
-  const iv=crypto.getRandomValues(new Uint8Array(12));
-  const plain=new TextEncoder().encode(JSON.stringify(items));
-  const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,plain);
-  return JSON.stringify({version:1,kdf:"PBKDF2-SHA-256",iterations:PBKDF2_ITERATIONS,cipher:"AES-256-GCM",iv:bytesToBase64(iv),data:bytesToBase64(cipher)});
-}
-async function persistVault(){
-  if(!vaultKey)throw new Error("Vault is locked");
-  if(!vaultSalt)throw new Error("Vault salt is unavailable");
-  const payload=JSON.parse(await encryptVault(S.items,vaultKey));
-  localStorage.setItem(VAULT_STORAGE_KEY,JSON.stringify({version:1,kdf:"PBKDF2-SHA-256",iterations:PBKDF2_ITERATIONS,salt:bytesToBase64(vaultSalt),payload}));
-}
-let saveQueue=Promise.resolve();
-const save=()=>{saveQueue=saveQueue.then(persistVault);return saveQueue.catch(e=>{console.error(e);toast("Could not save encrypted vault");throw e;});};
-const toast=m=>{const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),1600)};
-const copy=async v=>{try{await navigator.clipboard.writeText(v);toast("Copied")}catch(e){toast("Copy not available")}};
-
-/* Master-password unlock and encrypted local vault */
-function showAuthError(message){$("#authError").textContent=message;$("#authError").classList.remove("hide")}
-function clearAuthError(){$("#authError").textContent="";$("#authError").classList.add("hide")}
-function setAuthMode(mode){
-  const setup=mode==="setup";
-  $("#authTitle").textContent=setup?"Create your vault":"Unlock Vaultly";
-  $("#authHint").textContent=setup?"Choose a strong master password. It is never stored.":"Enter your master password to decrypt this browser's vault.";
-  $("#confirmWrap").classList.toggle("hide",!setup);
-  $("#migrationWrap").classList.toggle("hide",!setup||!localStorage.getItem(LEGACY_STORAGE_KEY));
-  $("#authSubmit").textContent=setup?"Create encrypted vault":"Unlock vault";
-  $("#authMode").value=mode;
-}
-async function bootstrapAuth(){
-  const record=localStorage.getItem(VAULT_STORAGE_KEY);
-  setAuthMode(record?"unlock":"setup");
-  $("#authForm").onsubmit=async e=>{
-    e.preventDefault();clearAuthError();
-    const password=$("#masterPassword").value;
-    try{
-      if($("#authMode").value==="setup"){
-        if(password.length<12)throw new Error("Use at least 12 characters for the master password.");
-        if(password!==$("#confirmPassword").value)throw new Error("The passwords do not match.");
-        const legacy=localStorage.getItem(LEGACY_STORAGE_KEY);
-        let initialItems=[];
-        if(legacy&&$("#migrateLegacy").checked){
-          const parsed=JSON.parse(legacy);
-          if(!Array.isArray(parsed))throw new Error("The old vault data could not be read. It has not been changed.");
-          initialItems=parsed;
-        }
-        const salt=crypto.getRandomValues(new Uint8Array(16));
-        vaultSalt=salt;
-        vaultKey=await deriveVaultKey(password,salt);
-        const encrypted=await encryptVault(initialItems,vaultKey);
-        localStorage.setItem(VAULT_STORAGE_KEY,JSON.stringify({version:1,kdf:"PBKDF2-SHA-256",iterations:PBKDF2_ITERATIONS,salt:bytesToBase64(salt),payload:JSON.parse(encrypted)}));
-        if(legacy&&$("#migrateLegacy").checked)localStorage.removeItem(LEGACY_STORAGE_KEY);
-        S.items=initialItems;
-      }else{
-        const stored=JSON.parse(localStorage.getItem(VAULT_STORAGE_KEY)||"null");
-        if(!stored||stored.version!==1||!stored.salt||!stored.payload)throw new Error("Vault data is missing or has an unsupported format.");
-        if(stored.payload.cipher!=="AES-256-GCM"||stored.payload.kdf!=="PBKDF2-SHA-256")throw new Error("Unsupported encryption settings.");
-        vaultSalt=base64ToBytes(stored.salt);
-        vaultKey=await deriveVaultKey(password,vaultSalt);
-        const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:base64ToBytes(stored.payload.iv)},vaultKey,base64ToBytes(stored.payload.data));
-        const parsed=JSON.parse(new TextDecoder().decode(plain));
-        if(!Array.isArray(parsed))throw new Error("Decrypted vault has an invalid format.");
-        S.items=parsed;
-      }
-      $("#masterPassword").value="";$("#confirmPassword").value="";
-      $("#login").classList.add("hide");$("#app").classList.remove("hide");
-      $("#aemail").textContent="Encrypted local vault";
-      render();resetLockTimer();
-      if(localStorage.getItem(LEGACY_STORAGE_KEY))toast("Old unencrypted data remains in this browser");
-    }catch(err){
-      vaultKey=null;vaultSalt=null;
-      showAuthError(err instanceof DOMException&&err.name==="OperationError"?"Incorrect master password or damaged vault.":(err.message||"Unable to open vault."));
-    }
-  };
-}
-function lockVault(){
-  if(!vaultKey)return;
-  vaultKey=null;vaultSalt=null;S.items=[];clearTimeout(lockTimer);
-  $("#app").classList.add("hide");$("#login").classList.remove("hide");
-  $("#masterPassword").value="";$("#confirmPassword").value="";
-  setAuthMode("unlock");$("#authHint").textContent="Vault locked. Enter your master password to decrypt it.";
-}
-function resetLockTimer(){
-  clearTimeout(lockTimer);
-  if(vaultKey)lockTimer=setTimeout(lockVault,LOCK_AFTER_MS);
-}
-["pointerdown","keydown","touchstart"].forEach(eventName=>document.addEventListener(eventName,()=>{
-  if(vaultKey)resetLockTimer();
-},{passive:true}));
-$("#logout").onclick=lockVault;
-$("#q").oninput=e=>{S.q=e.target.value.toLowerCase();S.view="vault";render()};
-document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key==="f"&&!$("#app").classList.contains("hide")){e.preventDefault();$("#q").focus()}});
-document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>{S.view=b.dataset.v;render()});
-bootstrapAuth();
-
-/* generator */
-let G={len:16,up:true,lo:true,num:true,sym:true,pw:""};
-function gen(){
-  let set="";
-  if(G.up)set+="ABCDEFGHJKLMNPQRSTUVWXYZ";
-  if(G.lo)set+="abcdefghijkmnopqrstuvwxyz";
-  if(G.num)set+="23456789";
-  if(G.sym)set+="!@#$%^&*()-_=+?";
-  if(!set){set="abcdefghijkmnopqrstuvwxyz";G.lo=true}
-  const randomIndex=max=>{
-    const range=0x100000000;
-    const limit=Math.floor(range/max)*max;
-    let value;
-    do{value=crypto.getRandomValues(new Uint32Array(1))[0]}while(value>=limit);
-    return value%max;
-  };
-  G.pw=Array.from({length:G.len},()=>set[randomIndex(set.length)]).join("");
-  return G.pw;
-}
-function strength(p){
-  let k=0;if(/[a-z]/.test(p))k+=26;if(/[A-Z]/.test(p))k+=26;if(/\d/.test(p))k+=10;if(/[^A-Za-z0-9]/.test(p))k+=20;
-  const bits=p.length*Math.log2(k||1);
-  return bits>=90?["Very strong",100]:bits>=70?["Strong",78]:bits>=50?["Fair",52]:["Weak",25];
-}
-function genView(){
-  if(!G.pw)gen();
-  const [lbl,w]=strength(G.pw);
-  return `<div class="head"><h1>Password Generator</h1></div>
-  <div class="gen">
-    <div class="out"><span id="gpw">${esc(G.pw)}</span><button class="ic" id="gcopy" aria-label="Copy">${I.copy}</button><button class="ic" id="gnew" aria-label="Generate again">${I.gen}</button></div>
-    <div class="meter"><i style="width:${w}%"></i></div><div class="muted" style="font-size:13px">${lbl}</div>
-    <label>Length: <b id="glen">${G.len}</b></label>
-    <input type="range" id="grange" min="8" max="48" value="${G.len}">
-    <div class="opts">
-      <label><input type="checkbox" data-o="up" ${G.up?"checked":""}>Uppercase</label>
-      <label><input type="checkbox" data-o="lo" ${G.lo?"checked":""}>Lowercase</label>
-      <label><input type="checkbox" data-o="num" ${G.num?"checked":""}>Numbers</label>
-      <label><input type="checkbox" data-o="sym" ${G.sym?"checked":""}>Symbols</label>
-    </div>
-    <button class="btn pri" id="gsave">${I.plus}Save to vault</button>
-  </div>`;
-}
-function bindGen(){
-  $("#gcopy").onclick=()=>copy(G.pw);
-  $("#gnew").onclick=()=>{gen();render()};
-  $("#grange").oninput=e=>{G.len=+e.target.value;gen();render()};
-  document.querySelectorAll("[data-o]").forEach(c=>c.onchange=()=>{G[c.dataset.o]=c.checked;gen();render()});
-  $("#gsave").onclick=()=>openCreate("web",G.pw);
-}
-
-/* vault */
-function vaultView(){
-  const tabs=[["all","All Items",I.all],["web","Websites",I.web],["app","Apps",I.app],["card","Credit Cards",I.card],["file","Files",I.file]];
-  const list=S.items.filter(i=>(S.tab==="all"||i.type===S.tab)&&(!S.q||(i.title+" "+(i.user||"")+" "+(i.fname||"")).toLowerCase().includes(S.q)));
-  const sub=i=>i.type==="card"?"•••• "+String(i.num||"").replace(/\s/g,"").slice(-4):i.type==="file"?i.fname:show(i.user||"");
-  return `<div class="head"><h1>Vault</h1><button class="btn" id="create">${I.plus}Create Item</button></div>
-  <div class="tabs">${tabs.map(t=>`<button class="tab ${S.tab===t[0]?"on":""}" data-t="${t[0]}">${t[2]}${t[1]}</button>`).join("")}</div>
-  <div class="list"><div class="row th"><div>Title</div><div class="used">Last Used</div><div></div></div>
-  ${list.length?list.map(i=>`<div class="row"><div class="cell"><div class="tile">${I[i.type]}</div><div><b>${esc(i.title)}</b><span>${esc(sub(i))}</span></div></div><div class="used muted">${esc(i.used)}</div><div class="acts"><button class="ic" data-v="${i.id}" aria-label="View">${I.eye}</button><button class="ic" data-d="${i.id}" aria-label="Delete">${I.trash}</button></div></div>`).join(""):`<div class="empty">Nothing here yet. Select Create Item to add one.</div>`}
-  </div>`;
-}
-function bindVault(){
-  $("#create").onclick=()=>openCreate(S.tab==="all"?"web":S.tab);
-  document.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;render()});
-  document.querySelectorAll("[data-v]").forEach(b=>{if(b.closest(".acts"))b.onclick=()=>openView(+b.dataset.v)});
-  document.querySelectorAll("[data-d]").forEach(b=>b.onclick=async()=>{if(confirm("Delete this item?")){const previous=S.items;S.items=S.items.filter(i=>i.id!==+b.dataset.d);try{await save();render();toast("Item deleted")}catch(e){S.items=previous;render()}}});
-}
-function render(){
-  document.querySelectorAll(".nav").forEach(b=>b.classList.toggle("on",b.dataset.v===S.view));
-  $("#main").innerHTML=S.view==="gen"?genView():vaultView();
-  S.view==="gen"?bindGen():bindVault();
-}
-
-/* modal */
-const closeM=()=>$("#modal").classList.add("hide");
-$("#modal").onclick=e=>{if(e.target.id==="modal")closeM()};
-function openM(h){$("#mbox").innerHTML=h;$("#modal").classList.remove("hide")}
-function fields(t,pw){
-  if(t==="card")return `<label>Title</label><input id="f_title" placeholder="e.g. Main Visa">
-  <label>Cardholder name</label><input id="f_user">
-  <label>Card number</label><input id="f_num" inputmode="numeric" maxlength="23" placeholder="0000 0000 0000 0000">
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><div><label>Expiry</label><input id="f_exp" placeholder="MM/YY" maxlength="5"></div><div><label>CVV</label><input id="f_cvv" inputmode="numeric" maxlength="4"></div></div>`;
-  if(t==="file")return `<label>Title</label><input id="f_title" placeholder="e.g. Recovery codes">
-  <label>File (.doc, .docx or .txt, up to 1 MB)</label><input type="file" id="f_file" accept=".doc,.docx,.txt">`;
-  return `<label>${t==="app"?"App name":"Website"}</label><input id="f_title" placeholder="${t==="app"?"e.g. Netflix":"e.g. github.com"}">
-  <label>Email or username</label><input id="f_user">
-  <label>Password</label><div class="field"><input id="f_pass" value="${esc(pw||"")}"><button class="ic" type="button" id="f_gen" aria-label="Generate">${I.gen}</button></div>`;
-}
-function openCreate(t,pw){
-  const draw=tp=>{
-    openM(`<h2>Create item</h2><label>Type</label><select id="f_type">${Object.keys(TYPES).map(k=>`<option value="${k}" ${k===tp?"selected":""}>${TYPES[k].s}</option>`).join("")}</select><div id="ff">${fields(tp,pw)}</div><div class="mrow"><button class="btn" id="mc">Cancel</button><button class="btn pri" id="ms">Save item</button></div>`);
-    $("#f_type").onchange=e=>{pw=undefined;draw(e.target.value)};
-    $("#mc").onclick=closeM;
-    if($("#f_gen"))$("#f_gen").onclick=()=>{G.len=20;$("#f_pass").value=gen()};
-    $("#ms").onclick=()=>saveItem(tp);
-  };
-  draw(t);
-}
-function saveItem(t){
-  const v=id=>($("#"+id)||{}).value||"";
-  const base={id:Date.now(),type:t,title:v("f_title").trim(),used:"Just now"};
-  if(!base.title)return toast("Add a title");
-  if(t==="card"){Object.assign(base,{user:v("f_user"),num:v("f_num"),exp:v("f_exp"),cvv:v("f_cvv")})}
-  else if(t==="file"){
-    const f=$("#f_file").files[0];
-    if(!f)return toast("Choose a file");
-    if(!/\.(txt|doc|docx)$/i.test(f.name))return toast("Only .doc, .docx, .txt");
-    if(f.size>1048576)return toast("File is over 1 MB");
-    base.fname=f.name;base.size=Math.ceil(f.size/1024)+" KB";
-    if(/\.txt$/i.test(f.name)){const r=new FileReader();r.onload=()=>{base.text=String(r.result);push(base)};r.readAsText(f)}else push(base);
-    return;
-  }else Object.assign(base,{user:v("f_user"),pass:v("f_pass")});
-  push(base);
-}
-async function push(it){S.items.unshift(it);try{await save();closeM();S.view="vault";render();toast("Saved securely")}catch(e){S.items.shift();render()}}
-function openView(id){
-  const it=S.items.find(i=>i.id===id);if(!it)return;
-  const fld=(l,v,secret)=>v?`<label>${l}</label><div class="field"><input readonly value="${esc(secret?"":v)}" ${secret?`data-s="${esc(v)}" placeholder="••••••••••"`:""}><button class="ic" data-c="${esc(v)}" aria-label="Copy">${I.copy}</button>${secret?`<button class="ic" data-r aria-label="Reveal">${I.eye}</button>`:""}</div>`:"";
-  let b="";
-  if(it.type==="card")b=fld("Cardholder",it.user)+fld("Card number",it.num,1)+fld("Expiry",it.exp)+fld("CVV",it.cvv,1);
-  else if(it.type==="file")b=`<label>File</label><div class="muted">${esc(it.fname)} · ${esc(it.size)}</div>`+(it.text!=null?`<label>Content</label><pre style="white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;max-height:240px;overflow:auto;margin:0">${esc(it.text)}</pre>`:`<p class="muted">Preview is available for .txt files only.</p>`);
-  else b=`<label>Email or username</label><div class="field"><input readonly value="${esc(show(it.user))}"><button class="ic" data-c="${esc(it.user)}" aria-label="Copy">${I.copy}</button></div>`+fld("Password",it.pass,1);
-  openM(`<h2>${esc(it.title)}</h2><div class="muted">${TYPES[it.type].s}</div>${b}<div class="mrow"><button class="btn" id="mc">Close</button></div>`);
-  $("#mc").onclick=closeM;
-  document.querySelectorAll("[data-c]").forEach(x=>x.onclick=()=>copy(x.dataset.c));
-  document.querySelectorAll("[data-r]").forEach(x=>x.onclick=()=>{const i=x.parentNode.querySelector("input");i.value=i.value?"":i.dataset.s});
-}
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
+const tools=[
+{id:"hash",name:"Hash Generator",category:"Cryptography",symbol:"#",desc:"Generate secure SHA-2 hashes from text.",help:"Create a one-way digest using the browser Web Crypto API. SHA-256 is a common integrity-checking hash.",limit:"Hashing is not encryption. A hash cannot be decoded to recover the original input.",fields:[{id:"text",label:"Text to hash",type:"textarea",placeholder:"Enter text to hash..."},{id:"algorithm",label:"Algorithm",type:"select",options:["SHA-256","SHA-384","SHA-512"],value:"SHA-256"}],run:v=>digest(v.text,v.algorithm)},
+{id:"base64",name:"Base64 Encoder",category:"Developer",symbol:"64",desc:"Encode or decode UTF-8 text with Base64.",help:"Base64 converts bytes into a printable text representation. This is useful for data transport and debugging.",limit:"Base64 is an encoding format, not encryption. Anyone can decode it.",fields:[{id:"text",label:"Input text",type:"textarea",placeholder:"Enter text..."},{id:"mode",label:"Operation",type:"select",options:["Encode","Decode"],value:"Encode"}],run:v=>v.mode==="Encode"?utf8ToBase64(v.text):base64ToUtf8(v.text)},
+{id:"url",name:"URL Encoder",category:"Web Security",symbol:"↗",desc:"Encode or decode URL components safely.",help:"Percent-encoding represents reserved or non-ASCII characters in a URL component. Use this for query values, not whole URLs unless intended.",limit:"Encoding does not validate whether a URL is trustworthy or safe to visit.",fields:[{id:"text",label:"Text or URL component",type:"textarea",placeholder:"Enter a URL component..."},{id:"mode",label:"Operation",type:"select",options:["Encode","Decode"],value:"Encode"}],run:v=>v.mode==="Encode"?encodeURIComponent(v.text):decodeURIComponent(v.text)},
+{id:"jwt",name:"JWT Inspector",category:"Web Security",symbol:"◈",desc:"Decode JWT header and payload locally.",help:"Inspect the JSON header and claims in a JSON Web Token. The tool also highlights standard time claims when present.",limit:"This only decodes the token. It does NOT verify its signature, issuer, audience, or trustworthiness. Treat tokens as secrets.",fields:[{id:"token",label:"JSON Web Token",type:"textarea",placeholder:"Paste a JWT (header.payload.signature)..."}],run:v=>inspectJwt(v.token)},
+{id:"password",name:"Password Generator",category:"Cryptography",symbol:"✳",desc:"Generate random passwords with browser cryptography.",help:"Uses crypto.getRandomValues for cryptographically strong random bytes and rejection sampling to avoid modulo bias.",limit:"Generated passwords are shown on screen. Avoid screenshots or sharing the result; clear the tool when finished.",fields:[{id:"length",label:"Password length",type:"number",value:"20",min:8,max:128},{id:"sets",label:"Character sets",type:"checks",options:[["lower","Lowercase (a–z)",true],["upper","Uppercase (A–Z)",true],["digits","Numbers (0–9)",true],["symbols","Symbols (!@#...)",true]]}],run:v=>generatePassword(v)},
+{id:"subnet",name:"IPv4 Subnet Calculator",category:"Network",symbol:"⌘",desc:"Calculate network details from an IPv4 CIDR.",help:"Calculates the network address, broadcast address, subnet mask, address count and usable host range for an IPv4 prefix.",limit:"This is an IPv4 calculator. It does not inspect or scan any network.",fields:[{id:"cidr",label:"IPv4 address / CIDR",type:"text",value:"192.168.1.10/24",placeholder:"192.168.1.10/24"}],run:v=>calculateSubnet(v.cidr)},
+{id:"json",name:"JSON Formatter",category:"Developer",symbol:"{}",desc:"Format, validate and inspect JSON data.",help:"Parses JSON and displays a consistently indented representation, plus a compact version and top-level type.",limit:"Input is processed locally. Large documents may take time; avoid pasting untrusted multi-megabyte data.",fields:[{id:"json",label:"JSON input",type:"textarea",placeholder:'{"name":"Vaultly","status":"active"}'}],run:v=>formatJson(v.json)},
+{id:"regex",name:"Regex Tester",category:"Developer",symbol:".*",desc:"Test JavaScript regular expressions against sample text.",help:"Runs a JavaScript regular expression against your sample and reports matches, positions and capture groups.",limit:"Uses JavaScript RegExp syntax, not PCRE. Pathological patterns can be computationally expensive; use trusted patterns and modest input sizes.",fields:[{id:"pattern",label:"Regular expression",type:"text",placeholder:"\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b"},{id:"flags",label:"Flags",type:"text",value:"gi",placeholder:"gi"},{id:"sample",label:"Sample text",type:"textarea",placeholder:"Paste text to test..."}],run:v=>testRegex(v.pattern,v.flags,v.sample)}
+];
+const state={view:"overview",activeTool:null,filter:"All",query:"",lastResult:""};
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function card(t){return '<button class="tool-card" data-tool="'+t.id+'"><div class="tool-card-top"><span class="tool-symbol">'+esc(t.symbol)+'</span><span class="tool-arrow">↗</span></div><h3>'+esc(t.name)+'</h3><p>'+esc(t.desc)+'</p><div class="card-meta"><i class="status-dot"></i> AVAILABLE <span>·</span> '+esc(t.category.toUpperCase())+'</div></button>'}
+function renderCards(){const featured=["hash","subnet","jwt","password"].map(id=>tools.find(t=>t.id===id));$("#featuredGrid").innerHTML=featured.map(card).join("");const filtered=tools.filter(t=>(state.filter==="All"||t.category===state.filter)&&((t.name+" "+t.desc+" "+t.category).toLowerCase().includes(state.query.toLowerCase())));$("#catalogGrid").innerHTML=filtered.length?filtered.map(card).join():'<div class="panel" style="padding:25px;color:#9aaba0">No tools match your search.</div>';$("#resultCount").textContent=filtered.length+" tools";$("#toolCount").textContent=String(tools.length).padStart(2,"0")}
+function switchView(view){state.view=view;$("#overviewView").classList.toggle("hidden",view!=="overview");$("#catalogView").classList.toggle("hidden",view!=="all");$("#toolView").classList.toggle("hidden",view!=="tool");$("#crumbCurrent").textContent=view==="overview"?"Overview":view==="all"?"All tools":state.activeTool?.name||"Tool";$$(".side-link").forEach(b=>b.classList.toggle("active",b.dataset.view===view||(view==="tool"&&b.dataset.view==="all")));$("#sidebar").classList.remove("open");window.scrollTo(0,0)}
+function fieldHtml(f){if(f.type==="textarea")return '<div class="tool-field"><label for="f_'+f.id+'">'+esc(f.label)+'</label><textarea id="f_'+f.id+'" placeholder="'+esc(f.placeholder||"")+'">'+esc(f.value||"")+'</textarea></div>';if(f.type==="select")return '<div class="tool-field"><label for="f_'+f.id+'">'+esc(f.label)+'</label><select id="f_'+f.id+'">'+f.options.map(o=>'<option '+(o===(f.value||f.options[0])?"selected":"")+'>'+esc(o)+'</option>').join("")+'</select></div>';if(f.type==="checks")return '<div class="tool-field"><label>'+esc(f.label)+'</label><div class="check-row">'+f.options.map(x=>'<label><input type="checkbox" id="f_'+x[0]+'" '+(x[2]?"checked":"")+'> '+esc(x[1])+'</label>').join("")+'</div></div>';return '<div class="tool-field"><label for="f_'+f.id+'">'+esc(f.label)+'</label><input id="f_'+f.id+'" type="'+f.type+'" value="'+esc(f.value||"")+'" placeholder="'+esc(f.placeholder||"")+'" '+(f.min?'min="'+f.min+'"':"")+' '+(f.max?'max="'+f.max+'"':"")+'></div>'}
+function openTool(id){const t=tools.find(x=>x.id===id);if(!t)return;state.activeTool=t;$("#activeIcon").textContent=t.symbol;$("#activeCategory").textContent=t.category.toUpperCase();$("#activeTitle").textContent=t.name;$("#activeDescription").textContent=t.desc;$("#activeHelp").textContent=t.help;$("#activeLimit").textContent="Limitations: "+t.limit;$("#toolForm").innerHTML=t.fields.map(fieldHtml).join("");$("#resultArea").className="result-empty";$("#resultArea").innerHTML='<div class="empty-orbit">⌁</div><b>Waiting for input</b><p>Configure the tool and run it to see your results here.</p>';$("#copyResult").disabled=true;state.lastResult="";switchView("tool")}
+function getValues(){const t=state.activeTool,v={};for(const f of t.fields){if(f.type==="checks")f.options.forEach(x=>v[x[0]]=$("#f_"+x[0]).checked);else v[f.id]=$("#f_"+f.id).value}return v}
+function renderResult(result){const text=typeof result==="string"?result:JSON.stringify(result,null,2);state.lastResult=text;$("#resultArea").className="";$("#resultArea").innerHTML='<div class="result-output" id="resultText">'+esc(text)+'</div>';$("#copyResult").disabled=false}
+async function runActive(){const b=$("#runTool");b.disabled=true;b.textContent="Working…";try{renderResult(await state.activeTool.run(getValues()))}catch(e){renderResult("Error: "+(e.message||"Unable to process input."))}finally{b.disabled=false;b.innerHTML='Run tool <span>→</span>'}}
+function clearActive(){if(!state.activeTool)return;$("#toolForm").innerHTML=state.activeTool.fields.map(fieldHtml).join("");$("#resultArea").className="result-empty";$("#resultArea").innerHTML='<div class="empty-orbit">⌁</div><b>Waiting for input</b><p>Configure the tool and run it to see your results here.</p>';$("#copyResult").disabled=true;state.lastResult=""}
+function toast(msg){const el=$("#toast");el.textContent=msg;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),2200)}
+async function digest(input,algorithm){if(!input)throw Error("Enter text to hash.");const hash=await crypto.subtle.digest(algorithm,new TextEncoder().encode(input));return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("")}
+function utf8ToBase64(s){const bytes=new TextEncoder().encode(s);let binary="";bytes.forEach(b=>binary+=String.fromCharCode(b));return btoa(binary)}
+function base64ToUtf8(s){const binary=atob(s.replace(/\s/g,""));return new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(binary,c=>c.charCodeAt(0)))}
+function inspectJwt(token){const p=token.trim().split(".");if(p.length!==3)throw Error("A JWT must contain three dot-separated segments.");const dec=x=>{const b=x.replace(/-/g,"+").replace(/_/g,"/");return JSON.parse(base64ToUtf8(b+"=".repeat((4-b.length%4)%4)))};const h=dec(p[0]),v=dec(p[1]);let out="HEADER\n"+JSON.stringify(h,null,2)+"\n\nPAYLOAD\n"+JSON.stringify(v,null,2)+"\n\nSIGNATURE\n"+(p[2]?"Present (not verified)":"Empty");if(v.exp)out+="\n\nExpiration: "+new Date(v.exp*1000).toISOString()+(v.exp*1000<Date.now()?" — expired":" — not yet expired");if(v.iat)out+="\nIssued at: "+new Date(v.iat*1000).toISOString();return out}
+function randomInt(max){const range=256-(256%max),a=new Uint8Array(1);let n;do{crypto.getRandomValues(a);n=a[0]}while(n>=range);return n%max}
+function generatePassword(v){const len=Number(v.length);if(!Number.isInteger(len)||len<8||len>128)throw Error("Length must be between 8 and 128.");const sets=[];if(v.lower)sets.push("abcdefghijklmnopqrstuvwxyz");if(v.upper)sets.push("ABCDEFGHIJKLMNOPQRSTUVWXYZ");if(v.digits)sets.push("0123456789");if(v.symbols)sets.push("!@#$%^&*()-_=+[]{}:,.?");if(!sets.length)throw Error("Select at least one character set.");const all=sets.join(""),chars=sets.map(s=>s[randomInt(s.length)]);while(chars.length<len)chars.push(all[randomInt(all.length)]);for(let i=chars.length-1;i>0;i--){const j=randomInt(i+1);[chars[i],chars[j]]=[chars[j],chars[i]]}return chars.join("")}
+function parseIPv4(s){const p=s.split(".");if(p.length!==4||p.some(x=>!/^\d{1,3}$/.test(x)||Number(x)>255))throw Error("Enter a valid IPv4 address.");return p.reduce((n,x)=>((n<<8)|Number(x))>>>0,0)}
+function ipString(n){return [n>>>24,(n>>>16)&255,(n>>>8)&255,n&255].join(".")}
+function calculateSubnet(input){const m=input.trim().match(/^([^/]+)\/(\d{1,2})$/);if(!m)throw Error("Use IPv4/CIDR format, for example 192.168.1.10/24.");const ip=parseIPv4(m[1]),prefix=Number(m[2]);if(prefix<0||prefix>32)throw Error("CIDR prefix must be between 0 and 32.");const mask=prefix===0?0:(0xffffffff<<(32-prefix))>>>0,network=(ip&mask)>>>0,broadcast=(network|(~mask>>>0))>>>0,total=2**(32-prefix),usable=prefix>=31?total:Math.max(0,total-2),first=prefix>=31?network:network+1,last=prefix>=31?broadcast:broadcast-1;return ["IP address: "+ipString(ip)+"/"+prefix,"Network address: "+ipString(network),"Subnet mask: "+ipString(mask),"Broadcast address: "+ipString(broadcast),"Total addresses: "+total.toLocaleString(),"Usable hosts: "+usable.toLocaleString(),"First usable: "+(usable?ipString(first):"N/A"),"Last usable: "+(usable?ipString(last):"N/A")].join("\n")}
+function formatJson(s){if(!s.trim())throw Error("Paste JSON to format.");const d=JSON.parse(s);return JSON.stringify(d,null,2)+"\n\nTop-level type: "+(Array.isArray(d)?"array":d===null?"null":typeof d)}
+function testRegex(pattern,flags,sample){if(pattern.length>250||sample.length>20000)throw Error("Pattern max 250 chars; sample max 20,000 chars.");if(!/^(?!.*(.).*\1)[dgimsuvy]*$/.test(flags)||flags.includes("u")&&flags.includes("v"))throw Error("Invalid or duplicate regex flags.");const re=new RegExp(pattern,flags),matches=[];if(re.global||re.sticky){let m;while((m=re.exec(sample))!==null){matches.push({match:m[0],index:m.index,groups:m.slice(1)});if(m[0]==="")re.lastIndex++}}else{const m=re.exec(sample);if(m)matches.push({match:m[0],index:m.index,groups:m.slice(1)})}return "Matches found: "+matches.length+"\n\n"+(matches.length?matches.map((m,i)=>(i+1)+". "+JSON.stringify(m.match)+" at index "+m.index+(m.groups.length?" | groups: "+JSON.stringify(m.groups):"")).join("\n"):"No matches.")}
+function init(){renderCards();$$("[data-view]").forEach(b=>b.addEventListener("click",()=>{switchView(b.dataset.view);if(b.dataset.view==="all")renderCards()}));$$("[data-category]").forEach(b=>b.addEventListener("click",()=>{state.filter=b.dataset.category;state.query="";$("#toolSearch").value="";$$("[data-filter]").forEach(x=>x.classList.toggle("active",x.dataset.filter===state.filter));renderCards();switchView("all")}));$$("[data-open-all]").forEach(b=>b.addEventListener("click",()=>switchView("all")));document.addEventListener("click",e=>{const c=e.target.closest("[data-tool]");if(c)openTool(c.dataset.tool)});$$("[data-filter]").forEach(b=>b.addEventListener("click",()=>{state.filter=b.dataset.filter;$$("[data-filter]").forEach(x=>x.classList.toggle("active",x===b));renderCards()}));$("#toolSearch").addEventListener("input",e=>{state.query=e.target.value;renderCards()});$("#runTool").addEventListener("click",runActive);$("#clearTool").addEventListener("click",clearActive);$("#backToTools").addEventListener("click",()=>switchView("all"));$("#copyResult").addEventListener("click",async()=>{if(!state.lastResult)return;try{await navigator.clipboard.writeText(state.lastResult);toast("Result copied")}catch{toast("Clipboard unavailable in this context")}});$("#menuToggle").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();switchView("all");$("#toolSearch").focus()}if(e.key==="Escape")$("#sidebar").classList.remove("open")})}
+document.addEventListener("DOMContentLoaded",init);
