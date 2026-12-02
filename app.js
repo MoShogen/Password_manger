@@ -36,11 +36,9 @@ function testRegex(pattern,flags,sample){
  if(pattern.length>250||sample.length>20000)throw Error("Pattern max 250 chars; sample max 20,000 chars.");
  if(!/^[dgimsuvy]*$/.test(flags)||new Set(flags).size!==flags.length||flags.includes("u")&&flags.includes("v"))throw Error("Invalid or duplicate regex flags.");
  return new Promise((resolve,reject)=>{
-  const workerSource = "onmessage=e=>{try{const {pattern,flags,sample}=e.data;const re=new RegExp(pattern,flags),matches=[];if(re.global||re.sticky){let m;while((m=re.exec(sample))!==null){matches.push({match:m[0],index:m.index,groups:m.slice(1)});if(m[0]==='')re.lastIndex++}}else{const m=re.exec(sample);if(m)matches.push({match:m[0],index:m.index,groups:m.slice(1)})}postMessage({ok:true,matches})}catch(e){postMessage({ok:false,error:e.message})}}";
-  const url=URL.createObjectURL(new Blob([workerSource],{type:"text/javascript"}));
   let worker;
-  try{worker=new Worker(url)}catch(e){URL.revokeObjectURL(url);reject(Error("This browser blocked the isolated regex worker."));return}
-  const finish=()=>{worker.terminate();URL.revokeObjectURL(url)};
+  try{worker=new Worker("regex-worker.js")}catch(e){reject(Error("This browser could not start the isolated regex worker."));return}
+  const finish=()=>worker.terminate();
   const timer=setTimeout(()=>{finish();reject(Error("Regex execution exceeded 500 ms and was stopped. Review the pattern for catastrophic backtracking."))},500);
   worker.onmessage=e=>{clearTimeout(timer);finish();if(!e.data.ok){reject(Error(e.data.error));return}const matches=e.data.matches;resolve("Matches found: "+matches.length+"\\n\\n"+(matches.length?matches.map((m,i)=>(i+1)+". "+JSON.stringify(m.match)+" at index "+m.index+(m.groups.length?" | groups: "+JSON.stringify(m.groups):"")).join("\\n"):"No matches."))};
   worker.onerror=()=>{clearTimeout(timer);finish();reject(Error("Regex worker failed."))};
