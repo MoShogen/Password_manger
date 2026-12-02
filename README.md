@@ -2,7 +2,7 @@
 
 Vaultly is a browser-first cybersecurity toolkit for learners and security professionals. It brings practical network, web-security, cryptography, developer and OSINT utilities into one responsive workspace.
 
-> **Current status:** Early MVP. The first eight utilities run locally in the browser. Network intelligence, remote lookups, OSINT enrichment and advanced analysis are documented roadmap items, not currently implemented services. Do not treat tool cards or roadmap entries as proof of capability.
+> **Current status:** Early MVP. The initial toolkit utilities run locally in the browser. The Password Manager is a local encrypted-vault MVP. OSINT currently performs passive domain registration and DNS lookups through RDAP and Google Public DNS. Further network intelligence and advanced analysis remain roadmap items. Do not treat tool cards or roadmap entries as proof of capability.
 
 ## Product principles
 - Local-first: core tools process inputs in the browser and do not upload them.
@@ -21,7 +21,7 @@ Vaultly is a browser-first cybersecurity toolkit for learners and security profe
 | Password Generator | Cryptography | Browser crypto randomness |
 | IPv4 Subnet Calculator | Network | Browser |
 | JSON Formatter | Developer | Browser |
-| Regex Tester | Developer | Browser JavaScript RegExp |
+| Regex Tester | Developer | Browser JavaScript RegExp |\n| Password Manager | Core | Local AES-256-GCM encrypted vault; PBKDF2 key derivation |\n| OSINT Domain Footprint | OSINT | Passive RDAP + Google Public DNS lookups |
 
 Base64 and URL encoding are not encryption. Hashing is not encryption. JWT decoding does not validate a token's signature, issuer or audience.
 
@@ -29,7 +29,7 @@ Base64 and URL encoding are not encryption. Hashing is not encryption. JWT decod
 Run a static HTTP server from the repository root with Python: python -m http.server 8000. Then open http://localhost:8000.
 
 ## Architecture
-The current MVP uses HTML, CSS and vanilla JavaScript for a simple static deployment, Web Crypto API for SHA-2 hashing and secure random password generation, and browser APIs for Base64, URL encoding, JSON and regular expressions.
+The current MVP uses HTML, CSS and vanilla JavaScript for a simple static deployment. Local cryptographic operations use the Web Crypto API. The Password Manager stores only encrypted vault ciphertext in browser localStorage. OSINT lookups call fixed public RDAP and DNS-over-HTTPS provider endpoints directly from the browser.
 
 The target architecture is React + TypeScript + Vite for the frontend and FastAPI for bounded passive lookup services. See docs/architecture-v2.md.
 
