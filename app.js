@@ -1,104 +1,169 @@
-"use strict";
-const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
-const tools=[
-{id:"hash",name:"Hash Generator",category:"Cryptography",symbol:"#",desc:"Generate secure SHA-2 hashes from text.",help:"Create a one-way digest using the browser Web Crypto API. SHA-256 is a common integrity-checking hash.",limit:"Hashing is not encryption. A hash cannot be decoded to recover the original input.",fields:[{id:"text",label:"Text to hash",type:"textarea",placeholder:"Enter text to hash..."},{id:"algorithm",label:"Algorithm",type:"select",options:["SHA-256","SHA-384","SHA-512"],value:"SHA-256"}],run:v=>digest(v.text,v.algorithm)},
-{id:"base64",name:"Base64 Encoder",category:"Developer",symbol:"64",desc:"Encode or decode UTF-8 text with Base64.",help:"Base64 converts bytes into a printable text representation. This is useful for data transport and debugging.",limit:"Base64 is an encoding format, not encryption. Anyone can decode it.",fields:[{id:"text",label:"Input text",type:"textarea",placeholder:"Enter text..."},{id:"mode",label:"Operation",type:"select",options:["Encode","Decode"],value:"Encode"}],run:v=>v.mode==="Encode"?utf8ToBase64(v.text):base64ToUtf8(v.text)},
-{id:"url",name:"URL Encoder",category:"Web Security",symbol:"↗",desc:"Encode or decode URL components safely.",help:"Percent-encoding represents reserved or non-ASCII characters in a URL component. Use this for query values, not whole URLs unless intended.",limit:"Encoding does not validate whether a URL is trustworthy or safe to visit.",fields:[{id:"text",label:"Text or URL component",type:"textarea",placeholder:"Enter a URL component..."},{id:"mode",label:"Operation",type:"select",options:["Encode","Decode"],value:"Encode"}],run:v=>v.mode==="Encode"?encodeURIComponent(v.text):decodeURIComponent(v.text)},
-{id:"jwt",name:"JWT Inspector",category:"Web Security",symbol:"◈",desc:"Decode JWT header and payload locally.",help:"Inspect the JSON header and claims in a JSON Web Token. The tool also highlights standard time claims when present.",limit:"This only decodes the token. It does NOT verify its signature, issuer, audience, or trustworthiness. Treat tokens as secrets.",fields:[{id:"token",label:"JSON Web Token",type:"textarea",placeholder:"Paste a JWT (header.payload.signature)..."}],run:v=>inspectJwt(v.token)},
-{id:"password",name:"Password Generator",category:"Cryptography",symbol:"✳",desc:"Generate random passwords with browser cryptography.",help:"Uses crypto.getRandomValues for cryptographically strong random bytes and rejection sampling to avoid modulo bias.",limit:"Generated passwords are shown on screen. Avoid screenshots or sharing the result; clear the tool when finished.",fields:[{id:"length",label:"Password length",type:"number",value:"20",min:8,max:128},{id:"sets",label:"Character sets",type:"checks",options:[["lower","Lowercase (a–z)",true],["upper","Uppercase (A–Z)",true],["digits","Numbers (0–9)",true],["symbols","Symbols (!@#...)",true]]}],run:v=>generatePassword(v)},
-{id:"subnet",name:"IPv4 Subnet Calculator",category:"Network",symbol:"⌘",desc:"Calculate network details from an IPv4 CIDR.",help:"Calculates the network address, broadcast address, subnet mask, address count and usable host range for an IPv4 prefix.",limit:"This is an IPv4 calculator. It does not inspect or scan any network.",fields:[{id:"cidr",label:"IPv4 address / CIDR",type:"text",value:"192.168.1.10/24",placeholder:"192.168.1.10/24"}],run:v=>calculateSubnet(v.cidr)},
-{id:"json",name:"JSON Formatter",category:"Developer",symbol:"{}",desc:"Format, validate and inspect JSON data.",help:"Parses JSON and displays a consistently indented representation, plus a compact version and top-level type.",limit:"Input is processed locally. Large documents may take time; avoid pasting untrusted multi-megabyte data.",fields:[{id:"json",label:"JSON input",type:"textarea",placeholder:'{"name":"Vaultly","status":"active"}'}],run:v=>formatJson(v.json)},
-{id:"regex",name:"Regex Tester",category:"Developer",symbol:".*",desc:"Test JavaScript regular expressions against sample text.",help:"Runs a JavaScript regular expression against your sample and reports matches, positions and capture groups.",limit:"Uses JavaScript RegExp syntax, not PCRE. Pathological patterns can be computationally expensive; use trusted patterns and modest input sizes.",fields:[{id:"pattern",label:"Regular expression",type:"text",placeholder:"\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b"},{id:"flags",label:"Flags",type:"text",value:"gi",placeholder:"gi"},{id:"sample",label:"Sample text",type:"textarea",placeholder:"Paste text to test..."}],run:v=>testRegex(v.pattern,v.flags,v.sample)}
-];
-const state={view:"overview",activeTool:null,filter:"All",query:"",lastResult:"",module:null};
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-function card(t){return '<button class="tool-card" data-tool="'+t.id+'"><div class="tool-card-top"><span class="tool-symbol">'+esc(t.symbol)+'</span><span class="tool-arrow">↗</span></div><h3>'+esc(t.name)+'</h3><p>'+esc(t.desc)+'</p><div class="card-meta"><i class="status-dot"></i> AVAILABLE <span>·</span> '+esc(t.category.toUpperCase())+'</div></button>'}
-function renderCards(){const featured=["hash","subnet","jwt","password"].map(id=>tools.find(t=>t.id===id));$("#featuredGrid").innerHTML=featured.map(card).join("");const filtered=tools.filter(t=>(state.filter==="All"||t.category===state.filter)&&((t.name+" "+t.desc+" "+t.category).toLowerCase().includes(state.query.toLowerCase())));$("#catalogGrid").innerHTML=filtered.length?filtered.map(card).join(""):'<div class="panel" style="padding:25px;color:#9aaba0">No tools match your search.</div>';$("#resultCount").textContent=filtered.length+" tools";$("#toolCount").textContent=String(tools.length).padStart(2,"0")}
-function switchView(view){state.view=view;$("#overviewView").classList.toggle("hidden",view!=="overview");$("#catalogView").classList.toggle("hidden",view!=="all");$("#toolView").classList.toggle("hidden",view!=="tool");$("#moduleView").classList.toggle("hidden",!view.startsWith("module"));$("#crumbCurrent").textContent=view==="overview"?"Overview":view==="all"?"All tools":view==="tool"?(state.activeTool?.name||"Tool"):state.module==="password"?"Password Manager":"OSINT Workspace";if(view.startsWith("module"))renderModule();$(".side-link").forEach(b=>b.classList.toggle("active",b.dataset.view===view||(view==="tool"&&b.dataset.view==="all")||(view.startsWith("module")&&b.dataset.module===state.module)));$("#sidebar").classList.remove("open");window.scrollTo(0,0)}
-function fieldHtml(f){if(f.type==="textarea")return '<div class="tool-field"><label for="f_'+f.id+'">'+esc(f.label)+'</label><textarea id="f_'+f.id+'" placeholder="'+esc(f.placeholder||"")+'">'+esc(f.value||"")+'</textarea></div>';if(f.type==="select")return '<div class="tool-field"><label for="f_'+f.id+'">'+esc(f.label)+'</label><select id="f_'+f.id+'">'+f.options.map(o=>'<option '+(o===(f.value||f.options[0])?"selected":"")+'>'+esc(o)+'</option>').join("")+'</select></div>';if(f.type==="checks")return '<div class="tool-field"><label>'+esc(f.label)+'</label><div class="check-row">'+f.options.map(x=>'<label><input type="checkbox" id="f_'+x[0]+'" '+(x[2]?"checked":"")+'> '+esc(x[1])+'</label>').join("")+'</div></div>';return '<div class="tool-field"><label for="f_'+f.id+'">'+esc(f.label)+'</label><input id="f_'+f.id+'" type="'+f.type+'" value="'+esc(f.value||"")+'" placeholder="'+esc(f.placeholder||"")+'" '+(f.min?'min="'+f.min+'"':"")+' '+(f.max?'max="'+f.max+'"':"")+'></div>'}
-function openTool(id){const t=tools.find(x=>x.id===id);if(!t)return;state.activeTool=t;$("#activeIcon").textContent=t.symbol;$("#activeCategory").textContent=t.category.toUpperCase();$("#activeTitle").textContent=t.name;$("#activeDescription").textContent=t.desc;$("#activeHelp").textContent=t.help;$("#activeLimit").textContent="Limitations: "+t.limit;$("#toolForm").innerHTML=t.fields.map(fieldHtml).join("");$("#resultArea").className="result-empty";$("#resultArea").innerHTML='<div class="empty-orbit">⌁</div><b>Waiting for input</b><p>Configure the tool and run it to see your results here.</p>';$("#copyResult").disabled=true;state.lastResult="";switchView("tool")}
-function getValues(){const t=state.activeTool,v={};for(const f of t.fields){if(f.type==="checks")f.options.forEach(x=>v[x[0]]=$("#f_"+x[0]).checked);else v[f.id]=$("#f_"+f.id).value}return v}
-function renderResult(result){const text=typeof result==="string"?result:JSON.stringify(result,null,2);state.lastResult=text;$("#resultArea").className="";$("#resultArea").innerHTML='<div class="result-output" id="resultText">'+esc(text)+'</div>';$("#copyResult").disabled=false}
-async function runActive(){const b=$("#runTool");b.disabled=true;b.textContent="Working…";try{const values=getValues();const size=Object.values(values).reduce((total,value)=>total+String(value??"").length,0);if(size>1000000)throw Error("Combined input exceeds the 1 MB safety limit.");renderResult(await state.activeTool.run(values))}catch(e){renderResult("Error: "+(e.message||"Unable to process input."))}finally{b.disabled=false;b.innerHTML='Run tool <span>→</span>'}}
-function clearActive(){if(!state.activeTool)return;$("#toolForm").innerHTML=state.activeTool.fields.map(fieldHtml).join("");$("#resultArea").className="result-empty";$("#resultArea").innerHTML='<div class="empty-orbit">⌁</div><b>Waiting for input</b><p>Configure the tool and run it to see your results here.</p>';$("#copyResult").disabled=true;state.lastResult=""}
-function toast(msg){const el=$("#toast");el.textContent=msg;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),2200)}
-async function digest(input,algorithm){const hash=await crypto.subtle.digest(algorithm,new TextEncoder().encode(input));return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("")}
-function utf8ToBase64(s){const bytes=new TextEncoder().encode(s);let binary="";bytes.forEach(b=>binary+=String.fromCharCode(b));return btoa(binary)}
-function base64ToUtf8(s){const clean=s.replace(/\s/g,"");if(clean.length>1400000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(clean))throw Error("Invalid Base64 input.");const binary=atob(clean);return new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(binary,c=>c.charCodeAt(0)))}
-function inspectJwt(token){
- if(token.length>1000000)throw Error("JWT input is too large (maximum 1 MB).");
- const parts=token.trim().split(".");
- if(parts.length!==3||!parts[0]||!parts[1])throw Error("A JWT must contain a non-empty header and payload plus a signature segment.");
- const decode=segment=>{
-  if(!/^[A-Za-z0-9_-]+$/.test(segment))throw Error("Invalid Base64URL segment.");
-  const base64=segment.replace(/-/g,"+").replace(/_/g,"/");
-  return JSON.parse(base64ToUtf8(base64+"=".repeat((4-base64.length%4)%4)));
- };
- const header=decode(parts[0]),payload=decode(parts[1]);
- if(!header||Array.isArray(header)||typeof header!=="object"||!payload||Array.isArray(payload)||typeof payload!=="object")throw Error("JWT header and payload must be JSON objects.");
- let out="HEADER\n"+JSON.stringify(header,null,2)+"\n\nPAYLOAD\n"+JSON.stringify(payload,null,2)+"\n\nSIGNATURE\n"+(parts[2]?"Present (not verified)":"Empty");
- for(const [claim,label] of [["exp","Expiration"],["iat","Issued at"]]){
-  if(Number.isFinite(payload[claim])){
-   const ms=payload[claim]*1000;
-   if(Number.isFinite(ms)&&Math.abs(ms)<=8640000000000000)out+="\n"+label+": "+new Date(ms).toISOString()+(claim==="exp"?(ms<Date.now()?" — expired":" — not yet expired"):"");
-  }
- }
- return out;
-}
-function randomInt(max){const range=256-(256%max),a=new Uint8Array(1);let n;do{crypto.getRandomValues(a);n=a[0]}while(n>=range);return n%max}
-function generatePassword(v){const len=Number(v.length);if(!Number.isInteger(len)||len<8||len>128)throw Error("Length must be between 8 and 128.");const sets=[];if(v.lower)sets.push("abcdefghijklmnopqrstuvwxyz");if(v.upper)sets.push("ABCDEFGHIJKLMNOPQRSTUVWXYZ");if(v.digits)sets.push("0123456789");if(v.symbols)sets.push("!@#$%^&*()-_=+[]{}:,.?");if(!sets.length)throw Error("Select at least one character set.");const all=sets.join(""),chars=sets.map(s=>s[randomInt(s.length)]);while(chars.length<len)chars.push(all[randomInt(all.length)]);for(let i=chars.length-1;i>0;i--){const j=randomInt(i+1);[chars[i],chars[j]]=[chars[j],chars[i]]}return chars.join("")}
-function parseIPv4(s){const p=s.split(".");if(p.length!==4||p.some(x=>!/^\d{1,3}$/.test(x)||Number(x)>255))throw Error("Enter a valid IPv4 address.");return p.reduce((n,x)=>((n<<8)|Number(x))>>>0,0)}
-function ipString(n){return [n>>>24,(n>>>16)&255,(n>>>8)&255,n&255].join(".")}
-function calculateSubnet(input){const m=input.trim().match(/^([^/]+)\/(\d{1,2})$/);if(!m)throw Error("Use IPv4/CIDR format, for example 192.168.1.10/24.");const ip=parseIPv4(m[1]),prefix=Number(m[2]);if(prefix<0||prefix>32)throw Error("CIDR prefix must be between 0 and 32.");const mask=prefix===0?0:(0xffffffff<<(32-prefix))>>>0,network=(ip&mask)>>>0,broadcast=(network|(~mask>>>0))>>>0,total=2**(32-prefix),usable=prefix>=31?total:Math.max(0,total-2),first=prefix>=31?network:network+1,last=prefix>=31?broadcast:broadcast-1;return ["IP address: "+ipString(ip)+"/"+prefix,"Network address: "+ipString(network),"Subnet mask: "+ipString(mask),"Broadcast address: "+ipString(broadcast),"Total addresses: "+total.toLocaleString(),"Usable hosts: "+usable.toLocaleString(),"First usable: "+(usable?ipString(first):"N/A"),"Last usable: "+(usable?ipString(last):"N/A")].join("\n")}
-function formatJson(s){if(!s.trim())throw Error("Paste JSON to format.");const d=JSON.parse(s);return JSON.stringify(d,null,2)+"\n\nTop-level type: "+(Array.isArray(d)?"array":d===null?"null":typeof d)}
-function testRegex(pattern,flags,sample){
- if(pattern.length>250||sample.length>20000)throw Error("Pattern max 250 chars; sample max 20,000 chars.");
- if(!/^[dgimsuvy]*$/.test(flags)||new Set(flags).size!==flags.length||flags.includes("u")&&flags.includes("v"))throw Error("Invalid or duplicate regex flags.");
- return new Promise((resolve,reject)=>{
-  let worker;
-  try{worker=new Worker("regex-worker.js")}catch(e){reject(Error("This browser could not start the isolated regex worker."));return}
-  const finish=()=>worker.terminate();
-  const timer=setTimeout(()=>{finish();reject(Error("Regex execution exceeded 500 ms and was stopped. Review the pattern for catastrophic backtracking."))},500);
-  worker.onmessage=e=>{clearTimeout(timer);finish();if(!e.data.ok){reject(Error(e.data.error));return}const matches=e.data.matches;resolve("Matches found: "+matches.length+"\n\n"+(matches.length?matches.map((m,i)=>(i+1)+". "+JSON.stringify(m.match)+" at index "+m.index+(m.groups.length?" | groups: "+JSON.stringify(m.groups):"")).join("\n"):"No matches."))};
-  worker.onerror=()=>{clearTimeout(timer);finish();reject(Error("Regex worker failed."))};
-  worker.postMessage({pattern,flags,sample});
- });
-}
-function init(){renderCards();$$("[data-view]").forEach(b=>b.addEventListener("click",()=>{switchView(b.dataset.view);if(b.dataset.view==="all")renderCards()}));$$("[data-category]").forEach(b=>b.addEventListener("click",()=>{state.filter=b.dataset.category;state.query="";$("#toolSearch").value="";$$("[data-filter]").forEach(x=>x.classList.toggle("active",x.dataset.filter===state.filter));renderCards();switchView("all")}));$$("[data-open-all]").forEach(b=>b.addEventListener("click",()=>switchView("all")));document.addEventListener("click",e=>{const c=e.target.closest("[data-tool]");if(c)openTool(c.dataset.tool)});$$("[data-filter]").forEach(b=>b.addEventListener("click",()=>{state.filter=b.dataset.filter;$$("[data-filter]").forEach(x=>x.classList.toggle("active",x===b));renderCards()}));$("#toolSearch").addEventListener("input",e=>{state.query=e.target.value;renderCards()});$("#runTool").addEventListener("click",runActive);$("#clearTool").addEventListener("click",clearActive);$("#backToTools").addEventListener("click",()=>switchView("all"));$("#copyResult").addEventListener("click",async()=>{if(!state.lastResult)return;try{await navigator.clipboard.writeText(state.lastResult);toast("Result copied")}catch{toast("Clipboard unavailable in this context")}});$("#menuToggle").addEventListener("click",()=>$("#sidebar").classList.toggle("open"));document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();switchView("all");$("#toolSearch").focus()}if(e.key==="Escape")$("#sidebar").classList.remove("open")})}
+const I={
+ all:'<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>',
+ web:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>',
+ app:'<svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>',
+ card:'<svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',
+ file:'<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5zM14 3v5h5M9 13h6M9 17h6"/></svg>',
+ plus:'<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+ copy:'<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 012-2h9"/></svg>',
+ trash:'<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+ eye:'<svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+ gen:'<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 11-3-6.7M21 4v5h-5"/></svg>'
+};
+const TYPES={web:{n:"Websites",s:"Website"},app:{n:"Apps",s:"App"},card:{n:"Credit Cards",s:"Credit card"},file:{n:"Files",s:"File"}};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-/* Password Manager: encrypted, browser-local MVP. */
-const VAULT_KEY="vaultly.localVault.v1", PBKDF2_ITERATIONS=600000;
-let vaultKey=null,vaultEntries=[],editingEntry=null,vaultTimer=null,lastOsintReport=null;
-const bytesToB64=b=>{const a=new Uint8Array(b);let s="";for(let i=0;i<a.length;i+=0x8000)s+=String.fromCharCode(...a.subarray(i,i+0x8000));return btoa(s)};
-const b64ToBytes=s=>{if(typeof s!=="string"||! /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(s))throw Error("Invalid vault Base64 data.");return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
-async function deriveVaultKey(password,salt){const material=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:PBKDF2_ITERATIONS,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"])}
-function vaultMeta(){try{return JSON.parse(localStorage.getItem(VAULT_KEY)||"null")}catch{return {invalid:true}}}
-async function persistVault(){if(!vaultKey)throw Error("Vault is locked.");const iv=crypto.getRandomValues(new Uint8Array(12)),plain=new TextEncoder().encode(JSON.stringify({version:1,entries:vaultEntries}));const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},vaultKey,plain);const meta=vaultMeta();localStorage.setItem(VAULT_KEY,JSON.stringify({version:1,kdf:"PBKDF2-SHA-256",iterations:PBKDF2_ITERATIONS,salt:meta.salt,iv:bytesToB64(iv),ciphertext:bytesToB64(encrypted)}))}
-function renderModule(){const pass=state.module==="password";$("#passwordModule").classList.toggle("hidden",!pass);$("#osintModule").classList.toggle("hidden",pass);if(pass)renderVaultAuth()}
-function renderVaultAuth(){const meta=vaultMeta(),unlocked=!!vaultKey;$("#vaultSetup").classList.toggle("hidden",unlocked);$("#vaultDashboard").classList.toggle("hidden",!unlocked);if(unlocked){renderVaultEntries();return}$("#vaultAuthTitle").textContent=meta?"Unlock your vault":"Create your vault";$("#vaultAuthDescription").textContent=meta?"Enter your master password to decrypt this browser's vault.":"Choose a strong master password. It encrypts your vault and stays on this device.";$("#confirmPasswordField").classList.toggle("hidden",!!meta);$("#vaultAuthButton").textContent=meta?"Unlock vault →":"Create encrypted vault →";$("#vaultAuthStatus").textContent="";}
-async function authenticateVault(){const password=$("#masterPassword").value,meta=vaultMeta();if(!password)throw Error("Enter your master password.");if(password.length>1024)throw Error("Master password is too long.");if(meta?.invalid)throw Error("Local vault metadata is corrupted. Do not create a replacement vault over this data.");if(meta){
- if(meta.version!==1||meta.kdf!=="PBKDF2-SHA-256"||meta.iterations!==PBKDF2_ITERATIONS||typeof meta.salt!=="string"||typeof meta.iv!=="string"||typeof meta.ciphertext!=="string"||!meta.iv||!meta.ciphertext)throw Error("Vault metadata is invalid or uses an unsupported format.");
- let plain,payload;
- try{
-  const salt=b64ToBytes(meta.salt),iv=b64ToBytes(meta.iv),ciphertext=b64ToBytes(meta.ciphertext);
-  if(salt.length!==16||iv.length!==12||ciphertext.length<16)throw Error("Vault metadata has invalid cryptographic parameters.");
-  vaultKey=await deriveVaultKey(password,salt);
-  plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},vaultKey,ciphertext);
-  payload=JSON.parse(new TextDecoder().decode(plain));
-  if(payload.version!==1||!Array.isArray(payload.entries)||payload.entries.some(x=>!x||typeof x.id!=="string"||typeof x.title!=="string"||typeof x.password!=="string"))throw Error("Vault payload is invalid or unsupported.");
- }catch(error){vaultKey=null;vaultEntries=[];if(error?.name==="OperationError")throw Error("Unable to unlock vault. Check the master password or verify the local vault data.");throw error}
- vaultEntries=payload.entries;
-}else{if(password.length<12)throw Error("Use at least 12 characters for the master password.");if(password!==$("#masterPasswordConfirm").value)throw Error("Master passwords do not match.");const salt=crypto.getRandomValues(new Uint8Array(16));vaultKey=await deriveVaultKey(password,salt);vaultEntries=[];localStorage.setItem(VAULT_KEY,JSON.stringify({version:1,kdf:"PBKDF2-SHA-256",iterations:PBKDF2_ITERATIONS,salt:bytesToB64(salt),iv:"",ciphertext:""}));await persistVault()}$("#masterPassword").value="";$("#masterPasswordConfirm").value="";$("#vaultAuthStatus").textContent="";renderVaultAuth();resetVaultTimer()}
-function lockVault(){vaultKey=null;vaultEntries=[];editingEntry=null;clearEntryForm();if(vaultTimer)clearTimeout(vaultTimer);vaultTimer=null;$("#entryPassword").value="";$("#masterPassword").value="";$("#masterPasswordConfirm").value="";$("#vaultSearch").value="";renderVaultAuth()}
-function resetVaultTimer(){if(vaultTimer)clearTimeout(vaultTimer);if(vaultKey)vaultTimer=setTimeout(lockVault,5*60*1000)}
-function renderVaultEntries(){const q=$("#vaultSearch").value.trim().toLowerCase(),items=vaultEntries.filter(x=>(x.title+" "+x.username).toLowerCase().includes(q));$("#vaultEntryCount").textContent=vaultEntries.length+" credential"+(vaultEntries.length===1?"":"s");$("#vaultEntries").innerHTML=items.length?items.map(x=>'<article class="vault-entry"><div class="vault-entry-main"><b>'+esc(x.title)+'</b><span>'+esc(x.username||"No username")+'</span><small>'+esc(x.notes||"")+'</small></div><div class="vault-entry-actions"><button class="subtle-button" data-copy-entry="'+esc(x.id)+'">Copy password</button><button class="subtle-button" data-edit-entry="'+esc(x.id)+'">Edit</button><button class="subtle-button danger-button" data-delete-entry="'+esc(x.id)+'">Delete</button></div></article>').join(""):'<div class="empty-vault">'+(vaultEntries.length?"No matching credentials.":"Your vault is empty. Add your first credential.")+'</div>'}
-async function saveVaultEntry(){if(!vaultKey)throw Error("Unlock the vault first.");const title=$("#entryTitle").value.trim(),username=$("#entryUsername").value.trim(),password=$("#entryPassword").value,notes=$("#entryNotes").value.trim();if(!title||!password)throw Error("A service name and password are required.");if(title.length>100||username.length>200||password.length>2000||notes.length>2000)throw Error("One or more fields exceed the allowed length.");if(editingEntry){const item=vaultEntries.find(x=>x.id===editingEntry);if(item)Object.assign(item,{title,username,password,notes})}else vaultEntries.unshift({id:crypto.randomUUID(),title,username,password,notes,createdAt:new Date().toISOString()});await persistVault();clearEntryForm();renderVaultEntries();toast("Credential encrypted and saved")}
-function clearEntryForm(){editingEntry=null;["entryTitle","entryUsername","entryPassword","entryNotes"].forEach(id=>$("#"+id).value="");$("#saveEntry").textContent="Save credential →"}
-function handleVaultListClick(e){const copy=e.target.closest("[data-copy-entry]"),edit=e.target.closest("[data-edit-entry]"),del=e.target.closest("[data-delete-entry]");if(copy){const x=vaultEntries.find(v=>v.id===copy.dataset.copyEntry);if(x)navigator.clipboard.writeText(x.password).then(()=>toast("Password copied")).catch(()=>toast("Clipboard unavailable"));}if(edit){const x=vaultEntries.find(v=>v.id===edit.dataset.editEntry);if(x){editingEntry=x.id;$("#entryTitle").value=x.title;$("#entryUsername").value=x.username;$("#entryPassword").value=x.password;$("#entryNotes").value=x.notes;$("#saveEntry").textContent="Update credential →";}}if(del){if(confirm("Delete this credential from your encrypted vault?")){vaultEntries=vaultEntries.filter(v=>v.id!==del.dataset.deleteEntry);persistVault().then(renderVaultEntries).then(()=>toast("Credential deleted")).catch(e=>toast(e.message))}}}
-function validDomain(raw){let d=raw.trim().toLowerCase().replace(/^https?:\/\//,"").split(/[/?#:]/)[0].replace(/\.$/,"");if(d.length>253||!d.includes(".")||!d.split(".").every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x)))throw Error("Enter a valid public domain, such as example.com.");return d}
-async function dnsLookup(domain,type){const r=await fetch("https://dns.google/resolve?name="+encodeURIComponent(domain)+"&type="+type,{headers:{accept:"application/dns-json"},signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error("DNS provider returned HTTP "+r.status);const j=await r.json();if(!j||typeof j!=="object")throw Error("DNS provider returned an invalid response.");return (Array.isArray(j.Answer)?j.Answer:[]).map(a=>a.data).filter(x=>typeof x==="string")}
-async function runOsint(){const domain=validDomain($("#osintDomain").value),button=$("#runOsint");button.disabled=true;button.textContent="Collecting…";$("#osintResults").classList.add("hidden");try{const [rdap,A,AAAA,MX,TXT,DMARC,NS,CAA]=await Promise.allSettled([fetch("https://rdap.org/domain/"+encodeURIComponent(domain),{headers:{accept:"application/rdap+json, application/json"},signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error("RDAP HTTP "+r.status);return r.json()}),dnsLookup(domain,"A"),dnsLookup(domain,"AAAA"),dnsLookup(domain,"MX"),dnsLookup(domain,"TXT"),dnsLookup("_dmarc."+domain,"TXT"),dnsLookup(domain,"NS"),dnsLookup(domain,"CAA")]);const rd=rdap.status==="fulfilled"?rdap.value:null, dns={A,AAAA,MX,TXT,DMARC,NS,CAA};const values=k=>dns[k].status==="fulfilled"?dns[k].value:[];const events=(rd?.events||[]).map(x=>x.eventAction+": "+x.eventDate);const names=(rd?.nameservers||[]).map(x=>x.ldhName);const entities=(rd?.entities||[]).flatMap(e=>(e.vcardArray?.[1]||[]).filter(v=>v[0]==="fn").map(v=>v[3]));const spfFound=values("TXT").some(record=>record.trim().toLowerCase().startsWith("v=spf1")),dmarcFound=values("DMARC").some(record=>record.trim().toLowerCase().startsWith("v=dmarc1"));const report={domain,generatedAt:new Date().toISOString(),providers:{registration:"rdap.org",dns:"Google Public DNS"},registration:rd?{ldhName:rd.ldhName||domain,status:rd.status||[],events,nameservers:names,entities}:null,dns:Object.fromEntries(Object.entries(dns).map(([k,v])=>[k,v.status==="fulfilled"?v.value:{error:v.reason?.message||"Lookup failed"}])),emailSecurity:{spf:spfFound,dmarc:dmarcFound,mxRecords:values("MX").length},lookupErrors:{rdap:rdap.status==="rejected"?(rdap.reason?.message||"Lookup failed"):null,dns:Object.fromEntries(Object.entries(dns).filter(([,v])=>v.status==="rejected").map(([k,v])=>[k,v.reason?.message||"Lookup failed"]))}};lastOsintReport=report;renderOsint(report); }catch(e){toast(e.message||"OSINT lookup failed")}finally{button.disabled=false;button.textContent="Investigate →"}}
-function renderOsint(r){$("#osintTarget").textContent=r.domain;$("#osintTimestamp").textContent="Generated "+new Date(r.generatedAt).toLocaleString();const cards=[["A records",r.dns.A],["AAAA records",r.dns.AAAA],["MX records",r.dns.MX],["Name servers",r.registration?.nameservers?.length?r.registration.nameservers:r.dns.NS],["CAA records",r.dns.CAA],["SPF",r.emailSecurity.spf?"TXT record detected":"No SPF marker found"],["DMARC",r.emailSecurity.dmarc?"Policy record detected":"No DMARC marker found"],["Registry status",r.registration?.status||"Unavailable"],["Registry events",r.registration?.events||"Unavailable"]];$("#osintCards").innerHTML=cards.map(([k,v])=>'<div class="panel osint-card"><span>'+esc(k)+'</span><b>'+esc(Array.isArray(v)?(v.length?v.join("\n"):"No records returned"):typeof v==="string"?v:JSON.stringify(v))+'</b></div>').join("");$("#osintRaw").textContent=JSON.stringify(r,null,2);$("#osintResults").classList.remove("hidden")}
-function initModules(){document.addEventListener("click",e=>{const b=e.target.closest("[data-module]");if(b){state.module=b.dataset.module;switchView("module")}});$("#backFromModule").addEventListener("click",()=>switchView("overview"));$("#vaultAuthButton").addEventListener("click",async()=>{const b=$("#vaultAuthButton");b.disabled=true;try{await authenticateVault()}catch(e){vaultKey=null;$("#vaultAuthStatus").textContent=e.message||"Unable to unlock vault."}finally{b.disabled=false}});$("#lockVault").addEventListener("click",lockVault);$("#saveEntry").addEventListener("click",()=>saveVaultEntry().catch(e=>toast(e.message)));$("#cancelEdit").addEventListener("click",clearEntryForm);$("#vaultSearch").addEventListener("input",renderVaultEntries);$("#vaultEntries").addEventListener("click",handleVaultListClick);$("#runOsint").addEventListener("click",()=>runOsint().catch(e=>toast(e.message)));$("#osintDomain").addEventListener("keydown",e=>{if(e.key==="Enter")runOsint().catch(x=>toast(x.message))});$("#copyOsint").addEventListener("click",()=>{if(lastOsintReport)navigator.clipboard.writeText(JSON.stringify(lastOsintReport,null,2)).then(()=>toast("Report copied")).catch(()=>toast("Clipboard unavailable"))});["pointerdown","keydown","touchstart"].forEach(ev=>document.addEventListener(ev,()=>{if(vaultKey)resetVaultTimer()},{passive:true}));document.addEventListener("visibilitychange",()=>{if(document.hidden&&vaultKey)lockVault()})}
+function maskEmail(e){
+  const [u,d]=String(e).split("@");
+  if(!d) return e;
+  if(u.length<=5) return u[0]+"*".repeat(Math.max(u.length-1,1))+"@"+d;
+  const s=Math.floor((u.length-5)/2);
+  return u.slice(0,s)+"*****"+u.slice(s+5)+"@"+d;
+}
+const looksEmail=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+const show=v=>looksEmail(v)?maskEmail(v):v;
+
+const toast=m=>{const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),1600)};
+const copy=async v=>{try{await navigator.clipboard.writeText(v);toast("Copied")}catch(e){toast("Copy not available")}};
+
+
+const VK="vaultly_enc";         
+const LEGACY_KEY="vaultly";      
+const PBKDF2_ITER=600000;       
+const te=new TextEncoder(), td=new TextDecoder();
+
+function b64(u8){let s="";for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)}
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+
+async function deriveKey(password,salt,iter){
+  const base=await crypto.subtle.importKey("raw",te.encode(password),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    {name:"PBKDF2",salt,iterations:iter,hash:"SHA-256"},
+    base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]
+  );
+}
+
+let KEY=null, SALT=null, ACCOUNT="", ITER=PBKDF2_ITER, Q=Promise.resolve();
+
+async function writeVault(){
+  const iv=crypto.getRandomValues(new Uint8Array(12));      // new IV on EVERY save (never reuse with GCM)
+  const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},KEY,te.encode(JSON.stringify(S.items)));
+  localStorage.setItem(VK,JSON.stringify({v:1,email:ACCOUNT,iter:ITER,salt:b64(SALT),iv:b64(iv),ct:b64(new Uint8Array(ct))}));
+}
+const save=()=>{if(!KEY)return;Q=Q.then(writeVault).catch(()=>toast("Save failed"))};
+
+async function unlockVault(email,password){
+  const raw=localStorage.getItem(VK);
+  if(raw){
+    const r=JSON.parse(raw);
+    if(r.email&&r.email!==email)return false;        
+    const salt=unb64(r.salt), k=await deriveKey(password,salt,r.iter);
+    try{
+      const pt=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(r.iv)},k,unb64(r.ct));
+      S.items=JSON.parse(td.decode(pt));
+      KEY=k;SALT=salt;ITER=r.iter;ACCOUNT=r.email||email;
+      if(!r.email)await writeVault();   // upgrade an old record: store the email with it
+      return true;
+    }catch(e){return false}
+  }
+  ACCOUNT=email;
+  SALT=crypto.getRandomValues(new Uint8Array(16));
+  ITER=PBKDF2_ITER;
+  KEY=await deriveKey(password,SALT,ITER);
+  let old=[];
+  try{const o=JSON.parse(localStorage.getItem(LEGACY_KEY));if(Array.isArray(o))old=o}catch(e){}
+  S.items=old.length?old:[{id:1,type:"web",title:"github.com",user:email,pass:"Demo-Pass-9x!kQ2",used:"22 hours ago"}];
+  await writeVault();
+  localStorage.removeItem(LEGACY_KEY);   // wipe the old plaintext copy
+  return true;
+}
+function lockVault(){KEY=null;SALT=null;ACCOUNT="";S.items=[];S.q="";Q=Promise.resolve()}
+
+let S={items:[],tab:"all",view:"vault",q:""};
+
+const loginMode=()=>localStorage.getItem(VK)?"signin":"create";
+function setupLogin(){
+  const create=loginMode()==="create";
+  $("#ltitle").textContent=create?"Create your vault":"Sign in";
+  $("#lsub").textContent=create
+    ?"Choose an email and a strong password (10+ characters). Your vault is encrypted with this password and it cannot be recovered if you forget it."
+    :"Enter your email and password to unlock your vault.";
+  $("#lconfirmwrap").classList.toggle("hide",!create);
+  $("#scanlbl").textContent=create?"Create vault":"Sign in";
+  $("#lpass").autocomplete=create?"new-password":"current-password";
+  $("#lpass").value="";$("#lpass2").value="";$("#lerr").textContent="";
+  let em="";
+  if(!create){try{em=JSON.parse(localStorage.getItem(VK)).email||""}catch(e){}}
+  $("#lemail").value=em;
+}
+setupLogin();
+$("#lform").onsubmit=async e=>{
+  e.preventDefault();
+  const err=m=>{$("#lerr").textContent=m};
+  const create=loginMode()==="create";
+  const email=$("#lemail").value.trim().toLowerCase(), pw=$("#lpass").value;
+  if(!looksEmail(email))return err("Enter a valid email address");
+  if(create){
+    if(pw.length<10)return err("Use at least 10 characters");
+    if(pw!==$("#lpass2").value)return err("Passwords don't match");
+  }else if(!pw)return err("Enter your password");
+  const btn=$("#scan");btn.disabled=true;err("");
+  let ok=false;
+  try{ok=await unlockVault(email,pw)}catch(x){}
+  btn.disabled=false;
+  $("#lpass").value="";$("#lpass2").value="";
+  if(!ok)return err("Wrong email or password");
+  $("#aemail").textContent=maskEmail(ACCOUNT);
+  $("#login").classList.add("hide");$("#app").classList.remove("hide");
+  S.tab="all";S.view="vault";render();
+};
+$("#logout").onclick=()=>{lockVault();$("#app").classList.add("hide");$("#login").classList.remove("hide");setupLogin()};
+$("#q").oninput=e=>{S.q=e.target.value.toLowerCase();S.view="vault";render()};
+document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key==="f"&&!$("#app").classList.contains("hide")){e.preventDefault();$("#q").focus()}});
+document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>{S.view=b.dataset.v;render()});
+
+let G={len:16,up:true,lo:true,num:true,sym:true,pw:""};
+function gen(){
+  let set="";
+  if(G.up)set+="ABCDEFGHJKLMNPQRSTUVWXYZ";
+  if(G.lo)set+="abcdefghijkmnopqrstuvwxyz";
+  if(G.num)set+="23456789";
+  if(G.sym)set+="!@#$%^&*()-_=+?";
+  if(!set){set="abcdefghijkmnopqrstuvwxyz";G.lo=true}
+  const a=crypto.getRandomValues(new Uint32Array(G.len));
+  G.pw=[...a].map(n=>set[n%set.length]).join("");
+  return G.pw;
+}
+function strength(p){
+  let k=0;if(/[a-z]/.test(p))k+=26;if(/[A-Z]/.test(p))k+=26;if(/\d/.test(p))k+=10;if(/[^A-Za-z0-9]/.test(p))k+=20;
+  const bits=p.length*Math.log2(k||1);
+  return bits>=90?["Very strong",100]:bits>=70?["Strong",78]:bits>=50?["Fair",52]:["Weak",25];
+}
+function genView(){
+  if(!G.pw)gen();
+  const [lbl,w]=strength(G.pw);
+  return `<div class="head"><h1>Password Generator</h1></div>
+  <div class="gen">
+    <div class="out"><span id="gpw">${esc(G.pw)}</span><button class="ic" id="gcopy" aria-label="Copy">${I.copy}</button><button class="ic" id="gnew" aria-label="Generate again">${I.gen}</button></div>
+    <div class="meter"><i style="width:${w}%"></i></div><div class="muted" style="font-size:13px">${lbl}</div>
+    <label>Length: <b id="glen">${G.len}</b></label>
+    <input type="range" id="grange" min="8" max="48" value="${G.len}">
+    <div class="opts">
+      <label><input type="checkbox" data-o="up" ${G.up?"checked":""}>Uppercase</label>
+      <label><input type="checkbox" data-o="lo" ${G.lo?"checked":""}>Lowercase</label>
+      <label><input type="checkbox" data-o="num" ${G.num?"checked":""}>Numbers</label>
+      <label><input type="checkbox" data-o="sym" ${G.sym?"checked":""}>Symbols</label>
+    </div>
+    <button class="btn pri" id="gsave">${I.plus}Save to vault</button>
+  </div>`;
+}
+function bindGen(){
+  $("#gcopy").onclick=()=>copy(G.pw);
+  $("#gnew").onclick=()=>{gen();render()};
+  $("#grange").oninput=e=>{G.len=+e.target.value;gen();render()};
+  document.querySelectorAll("[data-o]").forEach(c=>c.onchange=()=>{G[c.dataset.o]=c.checked;gen();render()});
+  $("#gsave").onclick=()=>openCreate("web",G.pw);
+}
 
 document.addEventListener("DOMContentLoaded",()=>{init();initModules()});
