@@ -3,113 +3,23 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
-
-const app = fs.readFileSync("app.js", "utf8");
-const html = fs.readFileSync("index.html", "utf8");
-const workerSource = fs.readFileSync("regex-worker.js", "utf8");
-
-function extractOneLineFunction(source, name) {
-  const start = source.indexOf("function " + name + "(");
-  assert.notEqual(start, -1, name + " should exist");
-  return source.slice(start, source.indexOf("\\n", start));
+const app = fs.readFileSync("app.js","utf8") + "\n" + fs.readFileSync("modules.js","utf8");
+const html = fs.readFileSync("index.html","utf8");
+const workerSource = fs.readFileSync("regex-worker.js","utf8");
+function extractFunction(source,name) {
+  const start=source.indexOf("function "+name+"(");assert.notEqual(start,-1,name+" should exist");
+  let depth=0,opened=false,quote=null,escaped=false;
+  for(let i=source.indexOf("{",start);i<source.length;i++){const ch=source[i];if(quote){if(escaped)escaped=false;else if(ch.charCodeAt(0)===92)escaped=true;else if(ch===quote)quote=null;continue;}if(ch==="\""||ch==="'"||ch.charCodeAt(0)===96){quote=ch;continue;}if(ch==="{"){depth++;opened=true;}if(ch==="}"&&opened&&--depth===0)return source.slice(start,i+1);}
+  throw new Error("Could not extract "+name);
 }
-
-function extractFunction(source, name) {
-  const start = source.indexOf("function " + name + "(");
-  assert.notEqual(start, -1, name + " should exist");
-  let depth = 0, opened = false, quote = null, escaped = false;
-  for (let i = source.indexOf("{", start); i < source.length; i++) {
-    const ch = source[i];
-    if (quote) { if (escaped) escaped = false; else if (ch.charCodeAt(0) === 92) escaped = true; else if (ch === quote) quote = null; continue; }
-    if (ch === "\"" || ch === "'" || ch === "`") { quote = ch; continue; }
-    if (ch === "{") { depth++; opened = true; }
-    if (ch === "}" && opened && --depth === 0) return source.slice(start, i + 1);
-  }
-  throw new Error("Could not extract " + name);
-}
-
-test("core modules are present in the interface", () => {
-  for (const id of ["passwordModule", "osintModule", "vaultSetup", "vaultDashboard", "osintResults"]) {
-    assert.match(html, new RegExp('id="' + id + '"'));
-  }
-  assert.match(html, /data-module="password"/);
-  assert.match(html, /data-module="osint"/);
-});
-
-test("vault cryptography uses AES-GCM and PBKDF2 with random salt and IV", () => {
-  assert.match(app, /name:"AES-GCM",length:256/);
-  assert.match(app, /name:"PBKDF2".*iterations:PBKDF2_ITERATIONS/s);
-  assert.match(app, /PBKDF2_ITERATIONS=600000/);
-  assert.match(app, /getRandomValues\(new Uint8Array\(12\)\)/);
-  assert.match(app, /getRandomValues\(new Uint8Array\(16\)\)/);
-  assert.match(app, /localStorage\.setItem\(VAULT_KEY/);
-});
-
-test("JWT inspection rejects malformed segments and safely handles extreme timestamps", () => {
-  const base64 = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const base64Function = extractOneLineFunction(app, "base64ToUtf8");
-  const jwtFunction = extractFunction(app, "inspectJwt");
-  const context = { atob: (value) => Buffer.from(value, "base64").toString("binary"), TextDecoder, JSON, Date, Number, Array, Error };
-  const decode = vm.runInNewContext("(" + base64Function + ")", context);
-  context.base64ToUtf8 = decode;
-  const inspect = vm.runInNewContext("(" + jwtFunction + ")", context);
-  const token = base64({ alg: "none" }) + "." + base64({ exp: 1e100, sub: "demo" }) + ".";
-  assert.match(inspect(token), /SIGNATURE/);
-  assert.throws(() => inspect("!.e30."), /Base64URL/);
-  assert.throws(() => inspect("a.b"), /three dot-separated/);
-});
-
-test("vault unlock rejects malformed metadata instead of overwriting it", () => {
-  assert.match(app, /meta\?\.invalid/);
-  assert.match(app, /Do not create a replacement vault over this data/);
-  assert.match(app, /salt.length!==16\|\|iv.length!==12/);
-  assert.match(app, /payload.entries.some/);
-});
-
-test("OSINT includes NS and CAA records and utility inputs are capped", () => {
-  assert.match(app, /dnsLookup\(domain,"NS"\)/);
-  assert.match(app, /dnsLookup\(domain,"CAA"\)/);
-  assert.match(app, /Combined input exceeds the 1 MB safety limit/);
-});
-
-test("OSINT lookups have bounded request timeouts and explicit providers", () => {
-  assert.match(app, /AbortSignal\.timeout\(10000\)/);
-  assert.match(app, /https:\/\/rdap\.org\/domain\//);
-  assert.match(app, /https:\/\/dns\.google\/resolve/);
-});
-
-test("domain validation rejects URLs without a valid public domain", () => {
-  const fn = extractOneLineFunction(app, "validDomain");
-  const validate = vm.runInNewContext("(" + fn + ")");
-  assert.equal(validate("Example.com"), "example.com");
-  assert.throws(() => validate("localhost"));
-  assert.throws(() => validate("bad domain.com"));
-  assert.throws(() => validate("-bad.example"));
-});
-
-function runWorker(message) {
-  const result = {};
-  const self = { postMessage(value) { result.value = value; } };
-  vm.runInNewContext(workerSource, { self, RegExp });
-  self.onmessage({ data: message });
-  return result.value;
-}
-
-test("regex worker returns global matches and capture groups", () => {
-  const result = runWorker({ pattern: "(ab)", flags: "g", sample: "ab xx ab" });
-  assert.equal(result.ok, true);
-  assert.equal(result.matches.length, 2);
-  assert.deepEqual(Array.from(result.matches[0].groups), ["ab"]);
-});
-
-test("regex worker handles zero-length matches without looping forever", () => {
-  const result = runWorker({ pattern: "^", flags: "g", sample: "abc" });
-  assert.equal(result.ok, true);
-  assert.equal(result.matches.length, 1);
-});
-
-test("regex worker reports invalid expressions", () => {
-  const result = runWorker({ pattern: "[", flags: "", sample: "text" });
-  assert.equal(result.ok, false);
-  assert.match(result.error, /regular expression|unterminated/i);
-});
+function runFunction(name,globals={}){return vm.runInNewContext("("+extractFunction(app,name)+")",{...globals,TextDecoder,TextEncoder,JSON,Date,Number,Array,Error,Uint8Array,atob,btoa,Math,Object});}
+test("application shell contains all core modules and views",()=>{for(const id of ["overviewView","catalogView","toolView","moduleView","passwordModule","osintModule","vaultSetup","vaultDashboard","osintResults"])assert.match(html,new RegExp('id="'+id+'"'));assert.match(html,/data-module="password"/);assert.match(html,/data-module="osint"/);assert.match(html,/<script src="modules\.js"><\/script>/);});
+test("vault uses AES-256-GCM, PBKDF2-HMAC-SHA-256, random salt and fresh IV",()=>{assert.match(app,/name:\s*["']AES-GCM["'],\s*length:\s*256/);assert.match(app,/name:\s*["']PBKDF2["'],\s*salt,\s*iterations/);assert.match(app,/PBKDF2_ITERATIONS\s*=\s*600000/);assert.match(app,/getRandomValues\(new Uint8Array\(12\)\)/);assert.match(app,/getRandomValues\(new Uint8Array\(16\)\)/);assert.match(app,/localStorage\.setItem\(VAULT_KEY/);});
+test("JWT inspector decodes valid claims and rejects malformed segments",()=>{const decode=runFunction("base64ToUtf8",{atob:value=>Buffer.from(value,"base64").toString("binary")});const inspect=runFunction("inspectJwt",{base64ToUtf8:decode});const b64=value=>Buffer.from(JSON.stringify(value)).toString("base64url");const token=b64({alg:"none"})+"."+b64({exp:1e100,sub:"demo"})+".";assert.match(inspect(token),/SIGNATURE[\s\S]*unsigned/i);assert.throws(()=>inspect("!.e30."),/Base64URL/);assert.throws(()=>inspect("a.b"),/three dot-separated/);});
+test("vault metadata validation rejects corrupt parameters without replacing stored data",()=>{const validate=runFunction("validateVaultMetadata",{decodeBase64Bytes:value=>Uint8Array.from(Buffer.from(value,"base64"))});const valid={v:1,email:"local@example.com",iter:600000,salt:Buffer.alloc(16).toString("base64"),iv:Buffer.alloc(12).toString("base64"),ct:Buffer.alloc(32).toString("base64")};assert.equal(validate(valid).salt.length,16);assert.throws(()=>validate({...valid,iv:Buffer.alloc(4).toString("base64")}),/metadata is invalid/);assert.throws(()=>validate({...valid,iter:1}),/metadata is invalid/);assert.throws(()=>validate(null),/metadata is invalid/);assert.match(app,/Do not create a replacement vault over this data/);assert.match(app,/payload\.entries\.some/);assert.match(app,/Array\.isArray\(payload\)/);});
+test("OSINT queries include A, AAAA, MX, TXT, NS and CAA with explicit providers and timeouts",()=>{for(const type of ["A","AAAA","MX","TXT","NS","CAA"])assert.match(app,new RegExp('dnsLookup\\(domain,"'+type+'"\\)'));assert.match(app,/AbortSignal\.timeout\(10000\)/);assert.match(app,/https:\/\/rdap\.org\/domain\//);assert.match(app,/https:\/\/dns\.google\/resolve/);assert.match(app,/Combined input exceeds the 1 MB safety limit/);});
+test("domain validation accepts public domains and rejects invalid targets",()=>{const validate=runFunction("validDomain");assert.equal(validate("Example.com"),"example.com");for(const value of ["localhost","bad domain.com","-bad.example","https://example.com/path","example.com/path","127.0.0.1","host.local"])assert.throws(()=>validate(value));});
+function runWorker(message){const result={};const self={postMessage(value){result.value=value;}};vm.runInNewContext(workerSource,{self,RegExp});self.onmessage({data:message});return result.value;}
+test("regex worker returns global matches and capture groups",()=>{const result=runWorker({pattern:"(ab)",flags:"g",sample:"ab xx ab"});assert.equal(result.ok,true);assert.equal(result.matches.length,2);assert.deepEqual(Array.from(result.matches[0].groups),["ab"]);});
+test("regex worker handles zero-length matches without looping forever",()=>{const result=runWorker({pattern:"^",flags:"g",sample:"abc"});assert.equal(result.ok,true);assert.equal(result.matches.length,1);});
+test("regex worker reports invalid expressions",()=>{const result=runWorker({pattern:"[",flags:"",sample:"text"});assert.equal(result.ok,false);assert.match(result.error,/regular expression|unterminated/i);});
