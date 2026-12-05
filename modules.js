@@ -118,7 +118,6 @@ function init() {
   $$(".side-link[data-view]").forEach(b=>b.onclick=()=>{if(b.dataset.view==="overview")showWorkspaceView("overviewView");else{renderToolCatalog("All","");showWorkspaceView("catalogView");}});
   $$(".side-link[data-category]").forEach(b=>b.onclick=()=>{renderToolCatalog(b.dataset.category,"");showWorkspaceView("catalogView");});
   $$("[data-module]").forEach(b=>b.onclick=()=>{showWorkspaceView("moduleView");$("#passwordModule").classList.toggle("hidden",b.dataset.module!=="password");$("#osintModule").classList.toggle("hidden",b.dataset.module!=="osint");renderModuleVault();});
-  $(".module-card[data-module]") && $$(".module-card[data-module]").forEach(b=>b.onclick=()=>{showWorkspaceView("moduleView");$("#passwordModule").classList.toggle("hidden",b.dataset.module!=="password");$("#osintModule").classList.toggle("hidden",b.dataset.module!=="osint");renderModuleVault();});
   $("#backToTools").onclick=()=>showWorkspaceView("catalogView");$("#backFromModule").onclick=()=>showWorkspaceView("overviewView");
   $("#toolSearch").oninput=()=>renderToolCatalog($(".filter-chip.active")?.dataset.filter||"All",$("#toolSearch").value);
   $$(".filter-chip").forEach(b=>b.onclick=()=>{$$(".filter-chip").forEach(x=>x.classList.toggle("active",x===b));renderToolCatalog(b.dataset.filter,$("#toolSearch").value);});
