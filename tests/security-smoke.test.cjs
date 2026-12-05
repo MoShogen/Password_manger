@@ -23,3 +23,29 @@ function runWorker(message){const result={};const self={postMessage(value){resul
 test("regex worker returns global matches and capture groups",()=>{const result=runWorker({pattern:"(ab)",flags:"g",sample:"ab xx ab"});assert.equal(result.ok,true);assert.equal(result.matches.length,2);assert.deepEqual(Array.from(result.matches[0].groups),["ab"]);});
 test("regex worker handles zero-length matches without looping forever",()=>{const result=runWorker({pattern:"^",flags:"g",sample:"abc"});assert.equal(result.ok,true);assert.equal(result.matches.length,1);});
 test("regex worker reports invalid expressions",()=>{const result=runWorker({pattern:"[",flags:"",sample:"text"});assert.equal(result.ok,false);assert.match(result.error,/regular expression|unterminated/i);});
+
+test("OSINT performs a dedicated DMARC TXT lookup and extracts SPF/DMARC markers",async()=>{
+  const calls=[];
+  const fakeDns=async(domain,type)=>{
+    calls.push([domain,type]);
+    if(domain==="example.com"&&type==="TXT")return {status:0,answers:['"v=spf1 -all"']};
+    if(domain==="_dmarc.example.com"&&type==="TXT")return {status:0,answers:['"v=DMARC1; p=reject"']};
+    return {status:0,answers:[]};
+  };
+  const run=runFunction("runOsint",{validDomain:runFunction("validDomain"),dnsLookup:fakeDns,fetch:async()=>({ok:true,json:async()=>({nameservers:[]})}),AbortSignal:{timeout:()=>({})},checkToolSize:()=>{}});
+  const report=await run("example.com");
+  assert.ok(calls.some(([domain,type])=>domain==="_dmarc.example.com"&&type==="TXT"));
+  assert.deepEqual(Array.from(report.dns.SPF.answers),['"v=spf1 -all"']);
+  assert.deepEqual(Array.from(report.dns.DMARC.answers),['"v=DMARC1; p=reject"']);
+});
+test("vault entry normalization rejects duplicate IDs and malformed fields",()=>{
+  const normalize=runFunction("normalizeVaultEntries");
+  assert.deepEqual(JSON.parse(JSON.stringify(normalize([{id:"one",title:"GitHub",password:"secret"}]))),[{id:"one",title:"GitHub",username:"",password:"secret",notes:""}]);
+  assert.throws(()=>normalize([{id:"same",title:"A"},{id:"same",title:"B"}]),/Vault contents are invalid/);
+  assert.throws(()=>normalize([{id:"one",title:"A",password:42}]),/Vault contents are invalid/);
+});
+test("vault locks and clears form secrets when the page becomes hidden",()=>{
+  assert.match(app,/visibilitychange/);
+  assert.match(app,/Vault locked because the page was hidden/);
+  assert.match(app,/masterPasswordConfirm/);
+});
