@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -7,6 +7,27 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#" aria-label="Vaultly home">
+        <span class="brand-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="m8 10 4-2.3 4 2.3v4l-4 2.3L8 14z"/></svg></span>
+        <span>vaultly<span class="brand-period">.</span><small>SECURITY TOOLKIT</small></span>
+      </a>
+      <div class="side-label">WORKSPACE</div>
+      <button class="side-link active" data-view="overview"><span class="side-icon">⌂</span> Overview</button>
+      <button class="side-link" data-view="all"><span class="side-icon">▦</span> All tools <span class="nav-count" id="toolCount">08</span></button>
+      <div class="side-label side-label-spaced">CATEGORIES</div>
+      <button class="side-link" data-category="Network"><span class="cat-dot mint"></span> Network</button>
+      <button class="side-link" data-category="Web Security"><span class="cat-dot blue"></span> Web security</button>
+      <button class="side-link" data-category="Cryptography"><span class="cat-dot violet"></span> Cryptography</button>
+      <button class="side-link" data-category="Developer"><span class="cat-dot amber"></span> Developer</button>
+      <button class="side-link" data-module="password"><span class="side-icon">▣</span> Password Manager</button>
+      <button class="side-link" data-module="osint"><span class="cat-dot rose"></span> OSINT</button>
+      <div class="sidebar-bottom">
+        <div class="privacy-card"><span class="privacy-icon">◈</span><div><b>Privacy first</b><p>Local tools run in your browser. Your input stays on this device.</p></div></div>
+        <div class="sidebar-foot"><span class="status-dot"></span> Browser workspace <span class="version">v0.1</span></div>
+      </div>
+    </aside>
 
 <section id="login">
   <form class="lcard" id="lform" autocomplete="on" novalidate>
@@ -46,8 +67,70 @@
   </div>
 </section>
 
-<div id="modal" class="modal hide"><div class="mbox" id="mbox"></div></div>
+        <div class="section-heading module-section-heading"><div><div class="eyebrow">CORE MODULES</div><h2>Your security essentials</h2><p>Protect credentials and investigate public digital footprints.</p></div></div>
+        <div class="module-grid">
+          <button class="module-card" data-module="password"><span class="module-symbol">▣</span><span class="module-copy"><b>Password Manager</b><small>Encrypted local vault · Master-password protected</small></span><span class="module-arrow">↗</span></button>
+          <button class="module-card" data-module="osint"><span class="module-symbol rose-symbol">◎</span><span class="module-copy"><b>OSINT Workspace</b><small>Domain registration, DNS records and footprint</small></span><span class="module-arrow">↗</span></button>
+        </div>
+        <div class="lower-grid">
+          <section class="panel learning-panel"><div class="panel-top"><div><div class="eyebrow">LEARN AS YOU GO</div><h3>Know what you're doing.</h3></div><span class="panel-symbol">⌁</span></div><p>Every tool includes context, practical guidance, and honest limitations — because understanding the result matters as much as getting it.</p><div class="learning-points"><span>01 <b>Understand</b></span><span>02 <b>Experiment</b></span><span>03 <b>Verify</b></span></div></section>
+          <section class="panel privacy-panel"><div class="panel-top"><div><div class="eyebrow">BUILT DIFFERENT</div><h3>Local by default.</h3></div><span class="privacy-large">◈</span></div><p>Core utilities execute locally in your browser. No account, no upload, no unnecessary data collection.</p><div class="privacy-foot"><span class="status-dot"></span> Your data stays yours</div></section>
+        </div>
+        <footer class="page-footer"><span>VAULTLY <b>·</b> CYBERSECURITY TOOLKIT</span><span>Built for curious minds.</span></footer>
+      </section>
 
-<script src="app.js"></script>
+      <section class="content hidden" id="catalogView">
+        <div class="page-intro"><div class="eyebrow"><span class="eyebrow-line"></span> TOOL DIRECTORY</div><h1>Find your <span>tool.</span></h1><p>Small utilities. Clear answers. Practical security knowledge.</p></div>
+        <div class="catalog-controls"><div class="search-box"><span>⌕</span><input id="toolSearch" type="search" placeholder="Search tools, categories..." autocomplete="off"></div><div class="filter-row" id="filterRow"><button class="filter-chip active" data-filter="All">All tools</button><button class="filter-chip" data-filter="Network">Network</button><button class="filter-chip" data-filter="Web Security">Web security</button><button class="filter-chip" data-filter="Cryptography">Cryptography</button><button class="filter-chip" data-filter="Developer">Developer</button></div></div>
+        <div class="catalog-meta"><span id="resultCount">8 tools</span><span>LOCAL TOOLS <i class="status-dot"></i></span></div>
+        <div class="tool-grid catalog-grid" id="catalogGrid"></div>
+        <footer class="page-footer"><span>VAULTLY <b>·</b> TOOL DIRECTORY</span><span>More tools are on the roadmap.</span></footer>
+      </section>
+
+      <section class="content hidden" id="toolView">
+        <button class="back-link" id="backToTools">← Back to tools</button>
+        <div class="tool-workspace">
+          <div class="tool-heading"><div class="tool-icon-large" id="activeIcon"></div><div><div class="eyebrow" id="activeCategory"></div><h1 id="activeTitle">Tool</h1><p id="activeDescription"></p></div><span class="availability"><i class="status-dot"></i> AVAILABLE</span></div>
+          <div class="tool-layout"><section class="panel tool-input-panel"><div class="panel-heading"><div><div class="eyebrow">INPUT</div><h3>Configure your analysis</h3></div><button class="subtle-button" id="clearTool">Clear</button></div><div id="toolForm"></div><div class="tool-actions"><button class="primary-button" id="runTool">Run tool <span>→</span></button><span class="local-note"><i class="status-dot"></i> Runs locally</span></div></section>
+          <section class="panel result-panel"><div class="panel-heading"><div><div class="eyebrow">OUTPUT</div><h3>Your results</h3></div><button class="subtle-button" id="copyResult" disabled>Copy result</button></div><div id="resultArea" class="result-empty" role="status" aria-live="polite" aria-atomic="true"><div class="empty-orbit">⌁</div><b>Waiting for input</b><p>Configure the tool and run it to see your results here.</p></div></section></div>
+          <section class="panel info-panel"><div class="info-icon">ⓘ</div><div><b>What this tool does</b><p id="activeHelp"></p><p class="tool-limit" id="activeLimit"></p></div></section>
+        </div>
+        <footer class="page-footer"><span>VAULTLY <b>·</b> TOOL WORKSPACE</span><span>Understand the output. Verify important findings.</span></footer>
+      </section>
+      <section class="content hidden" id="moduleView">
+        <button class="back-link" id="backFromModule">← Back to overview</button>
+        <div id="passwordModule" class="module-workspace hidden">
+          <div class="page-intro"><div class="eyebrow"><span class="eyebrow-line"></span> PRIVATE CREDENTIAL STORAGE</div><h1>Password <span>Manager.</span></h1><p>Your vault is encrypted in this browser and stored on this device only. Vaultly does not upload your entries.</p></div>
+          <div class="security-notice"><b>Local vault · Experimental</b><span>Encryption uses PBKDF2-HMAC-SHA-256 and AES-256-GCM. This is a local MVP, not an independently audited password manager. Do not use it as your only copy of critical credentials.</span></div>
+          <section id="vaultSetup" class="panel vault-auth-panel"><div class="panel-heading"><div><div class="eyebrow">GET STARTED</div><h3 id="vaultAuthTitle">Create your vault</h3></div><span class="module-symbol">▣</span></div><p id="vaultAuthDescription">Choose a strong master password. It encrypts your vault; it is not sent to a server.</p>
+            <div class="tool-field"><label for="masterPassword">Master password</label><input id="masterPassword" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters"></div>
+            <div class="tool-field" id="confirmPasswordField"><label for="masterPasswordConfirm">Confirm master password</label><input id="masterPasswordConfirm" type="password" autocomplete="new-password" placeholder="Repeat master password"></div>
+            <p class="field-help">If you forget this password, this MVP has no recovery mechanism. Keep a secure backup of your credentials elsewhere.</p>
+            <div class="tool-actions"><button class="primary-button" id="vaultAuthButton">Create encrypted vault →</button><span id="vaultAuthStatus" class="local-note"></span></div>
+          </section>
+          <section id="vaultDashboard" class="hidden"><div class="vault-toolbar"><div><div class="eyebrow">UNLOCKED VAULT</div><h2 id="vaultEntryCount">0 credentials</h2></div><button class="subtle-button" id="lockVault">Lock vault</button></div>
+            <div class="vault-layout"><section class="panel vault-form-panel"><div class="panel-heading"><div><div class="eyebrow">NEW ENTRY</div><h3>Add a credential</h3></div></div>
+              <div class="tool-field"><label for="entryTitle">Name / Service</label><input id="entryTitle" maxlength="100" placeholder="e.g. GitHub"></div>
+              <div class="tool-field"><label for="entryUsername">Username / Email</label><input id="entryUsername" maxlength="200" autocomplete="off" placeholder="username@example.com"></div>
+              <div class="tool-field"><label for="entryPassword">Password</label><input id="entryPassword" type="password" maxlength="2000" autocomplete="new-password" placeholder="Paste or generate a password"></div>
+              <div class="tool-field"><label for="entryNotes">Notes (optional)</label><textarea id="entryNotes" maxlength="2000" placeholder="Additional details..."></textarea></div>
+              <div class="tool-actions"><button class="primary-button" id="saveEntry">Save credential →</button><button class="subtle-button" id="cancelEdit">Clear</button></div>
+            </section><section class="panel vault-list-panel"><div class="panel-heading"><div><div class="eyebrow">YOUR CREDENTIALS</div><h3>Saved entries</h3></div><input id="vaultSearch" class="vault-search" type="search" placeholder="Search vault"></div><div id="vaultEntries" class="vault-entries" aria-live="polite"><div class="empty-vault">Your vault is empty. Add your first credential.</div></div></section></div>
+            <p class="vault-footnote">Auto-locks after 5 minutes of inactivity. Clipboard copies are not automatically cleared by the browser.</p>
+          </section>
+        </div>
+        <div id="osintModule" class="module-workspace hidden">
+          <div class="page-intro"><div class="eyebrow"><span class="eyebrow-line"></span> OPEN-SOURCE INTELLIGENCE</div><h1>OSINT <span>Workspace.</span></h1><p>Build a passive footprint of a public domain using registration and DNS data.</p></div>
+          <div class="security-notice osint-notice"><b>Passive lookup only</b><span>When you run a lookup, the domain is sent to RDAP and Google Public DNS. Do not investigate systems without authorization. No port scanning, crawling or account discovery is performed.</span></div>
+          <section class="panel osint-search-panel"><div class="panel-heading"><div><div class="eyebrow">TARGET</div><h3>Domain footprint</h3></div><span class="module-symbol rose-symbol">◎</span></div><div class="osint-search-row"><div class="tool-field"><label for="osintDomain">Domain name</label><input id="osintDomain" type="text" placeholder="example.com" autocomplete="off"></div><button class="primary-button" id="runOsint">Investigate →</button></div><p class="field-help">Enter a domain only, without a URL path. Example: example.com</p></section>
+          <section id="osintResults" class="hidden" aria-live="polite"><div class="osint-result-heading"><div><div class="eyebrow">INTELLIGENCE REPORT</div><h2 id="osintTarget">example.com</h2></div><span id="osintTimestamp" class="local-note"></span></div><div class="osint-grid" id="osintCards"></div><section class="panel osint-raw-panel"><div class="panel-heading"><div><div class="eyebrow">RAW DATA</div><h3>Provider responses</h3></div><button class="subtle-button" id="copyOsint">Copy report</button></div><pre id="osintRaw" class="result-output"></pre></section></section>
+          <div class="info-panel panel"><div class="info-icon">ⓘ</div><div><b>How to interpret results</b><p>RDAP registration data can be redacted or stale. DNS answers reflect the resolver's current response and may be affected by caching. Missing data does not prove a domain is inactive or safe.</p></div></div>
+        </div>
+        <footer class="page-footer"><span>VAULTLY <b>·</b> SECURITY MODULES</span><span>Verify important findings independently.</span></footer>
+      </section>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
 </body>
 </html>
