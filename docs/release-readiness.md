@@ -11,7 +11,9 @@ This checklist distinguishes implemented behavior from release requirements. A c
 - [x] Vault auto-locks after five minutes of inactivity and immediately when the document becomes hidden; lock clears credential form fields.
 - [x] OSINT performs passive RDAP and DNS-over-HTTPS lookups (A, AAAA, MX, TXT, NS, CAA and a separate `_dmarc` TXT query); SPF/DMARC TXT markers are surfaced.
 - [x] Remote OSINT requests have a ten-second timeout.
-- [x] Regex evaluation runs in a Web Worker with a 250 ms termination timeout.\n- [x] Node.js smoke tests cover module presence, vault crypto invariants, JWT parsing, domain validation, OSINT request boundaries and regex-worker behavior.\n- [ ] CI must be rerun after the current hardening changes; the last observed branch-head run passed before these changes.
+- [x] Regex evaluation runs in a Web Worker with a 250 ms termination timeout.
+- [x] Node.js smoke tests cover module presence, vault crypto invariants, JWT parsing, domain validation, OSINT request boundaries, SPF/DMARC parsing, vault-entry validation and regex-worker behavior.
+- [ ] CI must be rerun after the current hardening changes; the last observed branch-head run passed before these changes.
 - [x] README describes the local-only and provider data-transfer boundaries.
 - [ ] Browser-level interaction and accessibility tests have been run.
 - [ ] A full manual test has been completed in current Chrome, Firefox and Safari.

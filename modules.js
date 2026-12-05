@@ -6,7 +6,7 @@ const esc = value => String(value ?? "").replace(/[&<>"]/g, ch => ({"&":"&amp;",
 const PBKDF2_ITERATIONS = 600000;
 const VAULT_KEY = "vaultly_enc";
 const MAX_TOOL_INPUT = 1024 * 1024;
-const MAX_VAULT_PLAINTEXT_BYTES = 4 * 1024 * 1024;
+const MAX_VAULT_PLAINTEXT_BYTES = 3 * 1024 * 1024;
 let moduleKey = null, moduleSalt = null, moduleEmail = "", moduleEntries = [], moduleIterations = PBKDF2_ITERATIONS, moduleLockTimer = null;
 
 function base64ToUtf8(value) {
@@ -42,7 +42,7 @@ async function persistModuleVault() {
   if(!moduleKey||!moduleSalt) return;
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const plaintext=new TextEncoder().encode(JSON.stringify({version:1,entries:moduleEntries}));
-  if(plaintext.byteLength>MAX_VAULT_PLAINTEXT_BYTES) throw new Error("Vault exceeds the 4 MB safety limit.");
+  if(plaintext.byteLength>MAX_VAULT_PLAINTEXT_BYTES) throw new Error("Vault exceeds the 3 MB safety limit.");
   const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},moduleKey,plaintext);
   localStorage.setItem(VAULT_KEY,JSON.stringify({v:1,email:moduleEmail,iter:moduleIterations,salt:bytesToBase64(moduleSalt),iv:bytesToBase64(iv),ct:bytesToBase64(new Uint8Array(encrypted))}));
 }
@@ -98,7 +98,7 @@ function renderModuleEntries() {
   box.innerHTML=rows.map(e=>'<article class="vault-entry"><div class="vault-entry-main"><b>'+esc(e.title)+'</b><span>'+esc(e.username||"No username")+'</span></div><div class="vault-entry-actions"><button class="subtle-button" data-copy="'+esc(e.id)+'">Copy password</button><button class="subtle-button" data-edit="'+esc(e.id)+'">Edit</button><button class="subtle-button danger" data-delete="'+esc(e.id)+'">Delete</button></div></article>').join("");
   $$('[data-copy]').forEach(b=>b.onclick=()=>{const e=moduleEntries.find(x=>x.id===b.dataset.copy);if(e)navigator.clipboard.writeText(e.password).then(()=>moduleToast("Copied")).catch(()=>moduleToast("Clipboard unavailable"));resetModuleLock();});
   $$('[data-edit]').forEach(b=>b.onclick=()=>{const e=moduleEntries.find(x=>x.id===b.dataset.edit);if(!e)return;$("#entryTitle").value=e.title;$("#entryUsername").value=e.username;$("#entryPassword").value=e.password;$("#entryNotes").value=e.notes;$("#saveEntry").dataset.edit=e.id;$("#saveEntry").textContent="Update credential →";});
-  $('[data-delete]').forEach(b=>b.onclick=async()=>{const e=moduleEntries.find(x=>x.id===b.dataset.delete);if(!e||!confirm("Delete this credential?"))return;try{await replaceModuleEntries(moduleEntries.filter(x=>x.id!==e.id));renderModuleEntries();$("#vaultEntryCount").textContent=moduleEntries.length+" credentials";resetModuleLock();}catch(error){moduleToast("Could not save vault: "+error.message);}});
+  $$('[data-delete]').forEach(b=>b.onclick=async()=>{const e=moduleEntries.find(x=>x.id===b.dataset.delete);if(!e||!confirm("Delete this credential?"))return;try{await replaceModuleEntries(moduleEntries.filter(x=>x.id!==e.id));renderModuleEntries();$("#vaultEntryCount").textContent=moduleEntries.length+" credentials";resetModuleLock();}catch(error){moduleToast("Could not save vault: "+error.message);}});
 }
 function initModules() {
   $("#vaultAuthButton").onclick=async()=>{const password=$("#masterPassword").value,confirmPassword=$("#masterPasswordConfirm").value,creating=localStorage.getItem(VAULT_KEY)===null;if(password.length<12)return moduleStatus("Use at least 12 characters.",true);if(creating&&password!==confirmPassword)return moduleStatus("Passwords do not match.",true);const button=$("#vaultAuthButton");button.disabled=true;moduleStatus("Working…");try{await unlockModuleVault(password,creating);$("#masterPassword").value="";$("#masterPasswordConfirm").value="";moduleStatus("Vault unlocked.");renderModuleVault();resetModuleLock();}catch(e){moduleStatus(e.message,true);}finally{button.disabled=false;}};
@@ -120,7 +120,7 @@ async function dnsLookup(domain,type) {
 async function runOsint(input) {
   const domain=validDomain(input);const registration=fetch("https://rdap.org/domain/"+encodeURIComponent(domain),{headers:{accept:"application/rdap+json, application/json"},signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw new Error("RDAP HTTP "+r.status);return r.json();}).catch(e=>({error:e.message}));
   const pairs=await Promise.all([["A",dnsLookup(domain,"A")],["AAAA",dnsLookup(domain,"AAAA")],["MX",dnsLookup(domain,"MX")],["TXT",dnsLookup(domain,"TXT")],["NS",dnsLookup(domain,"NS")],["CAA",dnsLookup(domain,"CAA")],["DMARC",dnsLookup("_dmarc."+domain,"TXT")]].map(async([t,p])=>[t,await p.catch(e=>({error:e.message}))]));
-  const [rdap]=await Promise.all([registration]);const dns=Object.fromEntries(pairs);const txt=dns.TXT?.answers||[];dns.SPF={status:dns.TXT?.status??null,answers:txt.filter(value=>/^\\s*"?v=spf1(?:\\s|;|"?$)/i.test(value))};dns.DMARC={...dns.DMARC,answers:(dns.DMARC?.answers||[]).filter(value=>/^\\s*"?v=DMARC1(?:\\s|;|"?$)/i.test(value))};const report={domain,checkedAt:new Date().toISOString(),providers:{registration:"https://rdap.org/domain/",dns:"https://dns.google/resolve"},registration:rdap,dns};checkToolSize(JSON.stringify(report));return report;
+  const [rdap]=await Promise.all([registration]);const dns=Object.fromEntries(pairs);const txt=dns.TXT?.answers||[];dns.SPF=dns.TXT?.error?{error:dns.TXT.error}:{status:dns.TXT?.status??null,answers:txt.filter(value=>/^\s*"?v=spf1(?:\s|;|"?$)/i.test(value))};dns.DMARC={...dns.DMARC,answers:(dns.DMARC?.answers||[]).filter(value=>/^\s*"?v=DMARC1(?:\s|;|"?$)/i.test(value))};const report={domain,checkedAt:new Date().toISOString(),providers:{registration:"https://rdap.org/domain/",dns:"https://dns.google/resolve"},registration:rdap,dns};checkToolSize(JSON.stringify(report));return report;
 }
 function renderOsint(report) {
   $("#osintTarget").textContent=report.domain;$("#osintTimestamp").textContent=new Date(report.checkedAt).toLocaleString();const records=Object.entries(report.dns).map(([type,result])=>[type,result.error||result.answers.join("\n")||"No answer returned"]);records.unshift(["RDAP",report.registration.error||((report.registration.nameservers||[]).map(n=>n.ldhName).filter(Boolean).join(", ")||"Registration data received")]);
