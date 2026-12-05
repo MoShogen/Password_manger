@@ -1,4 +1,6 @@
-const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const $ = (selector, root = document) => root.querySelector(selector);
+const $ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const esc = value => String(value ?? "").replace(/[&<>"]/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
 
 /* Vaultly toolkit modules — integrated with the current single-page interface. */
 const PBKDF2_ITERATIONS = 600000;
@@ -125,3 +127,6 @@ function init() {
   $$(".filter-chip").forEach(b=>b.onclick=()=>{$$(".filter-chip").forEach(x=>x.classList.toggle("active",x===b));renderToolCatalog(b.dataset.filter,$("#toolSearch").value);});
   showWorkspaceView("overviewView");
 }
+
+function bootVaultly(){init();initModules();}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bootVaultly,{once:true});else bootVaultly();
